@@ -100,4 +100,36 @@ describe("SubDLProvider v2", () => {
     expect(results[0].providerId).toBe("fallback-file");
   });
 
+  it("broadens an anime search when the exact release only returns dialogue", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: true,
+        match: { confidence: "high", season: 1, episode: 6 },
+        subtitles: [{ n_id: "dialogue-pack", unpack_files: [{
+          file_n_id: "dialogue-file", name: "Anime.S01E06.Dialogue.srt",
+          url: "https://dl.subdl.com/subtitle/dialogue.srt", language: "en",
+          format: "srt", season: 1, episode: 6
+        }]}]
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: true,
+        subtitles: [{ n_id: "dubtitle-pack", tags: ["full dubtitles"], unpack_files: [{
+          file_n_id: "dubtitle-file", name: "Anime.S01E06.ass",
+          url: "https://dl.subdl.com/subtitle/dubtitle.ass", language: "en",
+          format: "ass", season: 1, episode: 6
+        }]}]
+      }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const results = await new SubDLProvider().search({
+      type: "series", videoId: "tt1234567", title: "Anime",
+      filename: "Anime.S01E06.1080p.WEB.mkv", language: "eng",
+      season: 1, episode: 6, isAnime: true
+    }, { subdlApiKey: "test-key" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(results.map(result => result.completeness)).toContain("full-dubtitle");
+    expect(results.map(result => result.completeness)).toContain("dialogue");
+  });
+
 });

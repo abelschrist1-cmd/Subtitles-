@@ -1,9 +1,10 @@
 import type { SubtitleCandidate, SubtitleRequest } from "../domain/subtitle.js";
 import type { SubtitleProvider } from "./types.js";
 import type { ProviderCredentials } from "./credentials.js";
+import { classifyDubtitle, extractFansubGroup } from "../intelligence/dubtitle.js";
 
 const API = "https://api.opensubtitles.com/api/v1";
-const USER_AGENT = "SmartSubtitlesEngine v0.6.0";
+const USER_AGENT = "SmartSubtitlesEngine v1.0.0";
 const MAX_DOWNLOAD_LINKS_PER_SEARCH = 5;
 
 function extension(name?: string): "ass" | "srt" | "vtt" | undefined {
@@ -101,14 +102,23 @@ export class OpenSubtitlesProvider implements SubtitleProvider {
       const download = await downloadResponse.json() as DownloadResponse;
       if (!download.link || !/^https:\/\//i.test(download.link)) return null;
 
+      const releaseName = attrs.release ?? file.file_name;
+      const signals = classifyDubtitle({ names: [releaseName] });
+      const releaseGroup = extractFansubGroup(releaseName ?? "");
       return {
         provider: this.id,
         providerId: String(file.file_id),
         language: normalizeLanguage(attrs.language, input.language),
         format,
-        releaseName: attrs.release ?? file.file_name,
+        releaseName,
+        releaseGroup,
+        origin: releaseGroup ? "fan-made" : undefined,
+        originEvidence: releaseGroup ? `Recognized fansub release group: ${releaseGroup}` : undefined,
+        dubtitleEvidence: signals.evidence,
+        machineGenerated: signals.machineGenerated,
+        machineTranslated: signals.machineTranslated,
+        completeness: signals.completeness,
         hashMatch: attrs.moviehash_match === true,
-        completeness: "unknown",
         providerReliability: 0.8,
         downloadUrl: download.link,
       };

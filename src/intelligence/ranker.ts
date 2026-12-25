@@ -6,12 +6,13 @@ export interface RankingWeights {
 }
 
 export const defaultWeights: RankingWeights = {
-  hash: 34, filename: 20, episode: 18, releaseGroup: 5,
-  completeness: 10, format: 3, reliability: 4, origin: 1, release: 5,
+  hash: 30, filename: 20, episode: 20, releaseGroup: 5,
+  completeness: 22, format: 3, reliability: 4, origin: 1, release: 5,
 };
 
 const completenessValue: Record<NonNullable<SubtitleCandidate["completeness"]>, number> = {
-  "full-dubtitle": 1, "signs-songs": .92, dialogue: .62, sdh: .4, forced: .18, unknown: .25,
+  "full-dubtitle": 1, "signs-songs": .88, dialogue: .68,
+  "machine-dubtitle": .28, sdh: .42, forced: .18, unknown: .2,
 };
 
 const LANGUAGE_ALIASES: Record<string, string> = {
@@ -26,6 +27,12 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   pt: "por", portuguese: "por", por: "por",
   it: "ita", italian: "ita", ita: "ita",
   ru: "rus", russian: "rus", rus: "rus",
+};
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  eng: "English", ron: "Romanian", jpn: "Japanese", zho: "Chinese",
+  kor: "Korean", fra: "French", deu: "German", spa: "Spanish",
+  por: "Portuguese", ita: "Italian", rus: "Russian",
 };
 
 export function canonicalLanguage(value: string): string {
@@ -49,6 +56,35 @@ function candidateKey(candidate: SubtitleCandidate): string {
   return `id:${candidate.provider.toLowerCase()}:${candidate.providerId}`;
 }
 
+function animeCompletenessPriority(candidate: SubtitleCandidate): number {
+  if (candidate.machineGenerated || candidate.machineTranslated) return 1;
+  switch (candidate.completeness) {
+    case "full-dubtitle": return 5;
+    case "signs-songs": return 4;
+    case "dialogue": return 3;
+    case "sdh": return 2;
+    case "machine-dubtitle": return 1;
+    case "forced": return 0;
+    default: return 0;
+  }
+}
+
+function labelFor(candidate: SubtitleCandidate): string {
+  const language = LANGUAGE_NAMES[canonicalLanguage(candidate.language)] ?? candidate.language.toUpperCase();
+  const kind = candidate.completeness === "full-dubtitle" ? "Full Dubtitle"
+    : candidate.completeness === "signs-songs" ? "Signs & Songs"
+    : candidate.completeness === "machine-dubtitle" ? "AI Dubtitle · Fallback"
+    : candidate.completeness === "sdh" ? "SDH"
+    : candidate.completeness === "forced" ? "Forced"
+    : candidate.completeness === "dialogue" ? "Dialogue"
+    : "Subtitle";
+  const source = candidate.origin === "fan-made" ? "Fan-made"
+    : candidate.origin === "official" ? "Official" : "Source unverified";
+  const format = candidate.format.toUpperCase();
+  const machineTranslated = candidate.machineTranslated ? " · Machine translated" : "";
+  return `${language} · ${kind} · ${source} · ${format}${machineTranslated}`;
+}
+
 export function rankCandidate(
   candidate: SubtitleCandidate,
   request: SubtitleRequest,
@@ -67,13 +103,7 @@ export function rankCandidate(
   score += weights.origin * (candidate.origin === "fan-made" ? 1 : candidate.origin === "official" ? .65 : .35);
   score += weights.release * clamp(candidate.releaseMatch);
 
-  const kind = candidate.completeness === "full-dubtitle" ? "Full Dubtitles"
-    : candidate.completeness === "signs-songs" ? "Signs & Songs"
-    : candidate.completeness === "sdh" ? "SDH"
-    : candidate.completeness === "forced" ? "Forced" : "Subtitles";
-  const source = candidate.origin === "fan-made" ? "Fan-made" : candidate.origin === "official" ? "Official" : "Community";
-  const label = `${candidate.language} · ${kind} · ${source} · ${candidate.format.toUpperCase()}`;
-  return { ...candidate, score: Math.round(score * 100) / 100, label };
+  return { ...candidate, score: Math.round(score * 100) / 100, label: labelFor(candidate) };
 }
 
 export function rankCandidates(
@@ -90,7 +120,8 @@ export function rankCandidates(
     if (!previous || ranked.score > previous.score) bestByFile.set(key, ranked);
   }
   return [...bestByFile.values()].sort((a, b) =>
-    b.score - a.score
+    (request.isAnime ? animeCompletenessPriority(b) - animeCompletenessPriority(a) : 0)
+    || b.score - a.score
     || Number(Boolean(b.hashMatch)) - Number(Boolean(a.hashMatch))
     || Number(b.episodeMatch === true) - Number(a.episodeMatch === true)
     || clamp(b.filenameMatch) - clamp(a.filenameMatch)
