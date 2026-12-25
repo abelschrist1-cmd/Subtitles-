@@ -1,13 +1,23 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { SubtitleRequest, SubtitleResponseItem } from "../domain/subtitle.js";
+import type { ProviderCredentials } from "../config/credential-vault.js";
 import { ProviderRegistry } from "../providers/registry.js";
 import { rankCandidates, canonicalLanguage } from "../intelligence/ranker.js";
+import { parseAnimeRelease } from "../anime/release-parser.js";
 import type { AnimeResolver } from "../anime/resolver.js";
 
 const addonId = "community.subtitles-plus";
 const addonName = "Subtitles+";
+const ADDON_VERSION = "1.0.0";
 const PROVIDER_DEADLINE_MS = 7_000;
 const MAX_QUERY_LENGTH = 500;
+const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL ?? "https://subtitles-plus-addon.onrender.com").replace(/\/$/, "");
+const ALLOWED_DOWNLOAD_HOSTS = new Set([
+  "dl.subdl.com", "subdl.com", "www.subdl.com",
+  "dl.opensubtitles.com", "dl.opensubtitles.org",
+]);
+
+type SubtitleRouteParams = { type: string; videoId: string; extra?: string };
 
 function normalizeLanguage(value: string): string {
   return canonicalLanguage(value || "eng");
@@ -28,6 +38,33 @@ function boundedText(value: string | undefined, field: string, max = MAX_QUERY_L
   return normalized || undefined;
 }
 
+function safeDecode(value: string): string {
+  try { return decodeURIComponent(value); } catch { return value; }
+}
+
+function parseExtraSegment(segment?: string): Record<string, string> {
+  if (!segment) return {};
+  const values: Record<string, string> = {};
+  for (const pair of segment.split("&")) {
+    const separator = pair.indexOf("=");
+    if (separator <= 0) continue;
+    const key = safeDecode(pair.slice(0, separator));
+    const value = safeDecode(pair.slice(separator + 1));
+    if (key && value) values[key] = value;
+  }
+  return values;
+}
+
+function parseNuvioEpisodeId(type: string, rawId: string): { videoId: string; season?: number; episode?: number } {
+  const decoded = safeDecode(rawId);
+  if (type !== "series") return { videoId: decoded };
+  const imdb = decoded.match(/^(tt\d+):(\d{1,3}):(\d{1,4})$/i);
+  if (imdb) return { videoId: imdb[1], season: Number(imdb[2]), episode: Number(imdb[3]) };
+  const anime = decoded.match(/^(kitsu|mal|anilist):(\d+):(\d{1,3}):(\d{1,4})$/i);
+  if (anime) return { videoId: `${anime[1].toLowerCase()}:${anime[2]}`, season: Number(anime[3]), episode: Number(anime[4]) };
+  return { videoId: decoded };
+}
+
 async function withDeadline<T>(promise: Promise<T>, providerId: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -42,27 +79,57 @@ async function withDeadline<T>(promise: Promise<T>, providerId: string): Promise
   }
 }
 
+function providerCredentials(): ProviderCredentials {
+  return {
+    ...(process.env.SUBDL_API_KEY ? { subdlApiKey: process.env.SUBDL_API_KEY } : {}),
+    ...(process.env.OPENSUBTITLES_API_KEY ? { openSubtitlesApiKey: process.env.OPENSUBTITLES_API_KEY } : {}),
+  };
+}
+
+function allowedDownloadUrl(value: string): URL | undefined {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || !ALLOWED_DOWNLOAD_HOSTS.has(url.hostname.toLowerCase())) return undefined;
+    return url;
+  } catch {
+    return undefined;
+  }
+}
+
+function playerCompatibleUrl(format: string, upstream: string): string {
+  const url = new URL(`/subtitle-file/track.${format}`, PUBLIC_BASE_URL);
+  url.searchParams.set("url", upstream);
+  return url.toString();
+}
+
 export async function registerAddonRoutes(app: FastifyInstance, registry: ProviderRegistry, animeResolver?: AnimeResolver): Promise<void> {
   app.get("/manifest.json", async (_request, reply) => reply.send({
-    id: addonId, version: "0.6.0", name: addonName,
-    description: "Anime-first subtitle discovery powered by Smart Subtitles",
+    id: addonId, version: ADDON_VERSION, name: addonName,
+    description: "Anime-first dubtitle discovery powered by Smart Subtitles",
     resources: ["subtitles"], types: ["movie", "series"],
     idPrefixes: ["tt", "kitsu", "mal", "anilist"], catalogs: [],
     behaviorHints: { configurable: true, configurationRequired: false },
   }));
 
-  app.get<{ Params: { type: string; videoId: string } }>("/subtitles/:type/:videoId.json", async (request, reply) => {
+  const handleSubtitles = async (
+    request: FastifyRequest<{ Params: SubtitleRouteParams }>,
+    reply: FastifyReply,
+  ) => {
     const type = request.params.type;
     if (type !== "movie" && type !== "series") return reply.code(400).send({ error: "Unsupported media type" });
-    if (!request.params.videoId || request.params.videoId.length > 180) return reply.code(400).send({ error: "Invalid video ID" });
+    if (!request.params.videoId || request.params.videoId.length > 220) return reply.code(400).send({ error: "Invalid video ID" });
 
-    const query = request.query as Record<string, string | undefined>;
+    // Nuvio encodes videoHash, videoSize and filename in an extra PATH segment,
+    // not in the query string. Support both that contract and normal query params.
+    const pathExtras = parseExtraSegment(request.params.extra);
+    const query = { ...pathExtras, ...(request.query as Record<string, string | undefined>) };
+    const episodeIdentity = parseNuvioEpisodeId(type, request.params.videoId);
     let videoSize: number | undefined, season: number | undefined, episode: number | undefined, absoluteEpisode: number | undefined;
     let filename: string | undefined, title: string | undefined, videoHash: string | undefined;
     try {
       videoSize = optionalPositiveInteger(query.videoSize, "videoSize");
-      season = optionalPositiveInteger(query.season, "season", true);
-      episode = optionalPositiveInteger(query.episode, "episode");
+      season = optionalPositiveInteger(query.season, "season", true) ?? episodeIdentity.season;
+      episode = optionalPositiveInteger(query.episode, "episode") ?? episodeIdentity.episode;
       absoluteEpisode = optionalPositiveInteger(query.absoluteEpisode, "absoluteEpisode");
       filename = boundedText(query.filename, "filename");
       title = boundedText(query.title, "title", 180);
@@ -72,17 +139,21 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
       return reply.code(400).send({ error: error instanceof Error ? error.message : "Invalid subtitle request" });
     }
 
+    const parsedRelease = filename ? parseAnimeRelease(filename) : undefined;
+    const resolvedTitle = title ?? parsedRelease?.title;
     const subtitleRequest: SubtitleRequest = {
-      type, videoId: request.params.videoId, filename, videoHash, videoSize,
+      type, videoId: episodeIdentity.videoId, filename, videoHash, videoSize,
       language: normalizeLanguage(query.language ?? process.env.DEFAULT_LANGUAGE ?? "eng"),
-      title, season, episode, absoluteEpisode,
+      title: resolvedTitle, season, episode, absoluteEpisode,
+      isAnime: /^(kitsu|mal|anilist):/i.test(episodeIdentity.videoId),
     };
 
     if (type === "series" && animeResolver && filename) {
       try {
         const resolved = await withDeadline(animeResolver.resolve({
-          title: title ?? filename, filename, season, episode, absoluteEpisode,
+          title: resolvedTitle ?? filename, filename, season, episode, absoluteEpisode,
         }), "anime metadata");
+        if (resolved) subtitleRequest.isAnime = true;
         if (resolved?.episodeResolution && !resolved.episodeResolution.matched && resolved.episodeResolution.numbering !== "unknown") {
           return reply.send({ subtitles: [], diagnostics: { animeMatched: true, episodeMatch: false, reason: resolved.episodeResolution.reason } });
         }
@@ -91,10 +162,10 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
       }
     }
 
-    const animeOnly = type === "series" && /^(kitsu|mal|anilist):/i.test(subtitleRequest.videoId);
-    const providers = registry.list(animeOnly);
+    const providers = registry.list(subtitleRequest.isAnime === true);
+    const credentials = providerCredentials();
     const settled = await Promise.allSettled(providers.map(provider =>
-      withDeadline(provider.search(subtitleRequest, {}), provider.id)
+      withDeadline(provider.search(subtitleRequest, credentials), provider.id)
     ));
     const candidates = settled.flatMap(result => result.status === "fulfilled" ? result.value : []);
     for (let index = 0; index < settled.length; index++) {
@@ -103,12 +174,33 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
     }
 
     const ranked = rankCandidates(candidates, subtitleRequest);
-    const subtitles: SubtitleResponseItem[] = ranked.filter(item => item.downloadUrl).map(item => ({
-      id: `${item.provider}:${item.providerId}`,
-      url: item.downloadUrl!,
-      lang: item.language,
-      addon: `${item.label} · ${item.score.toFixed(0)}/100`,
-    }));
+    const subtitles: SubtitleResponseItem[] = ranked
+      .filter(item => item.downloadUrl && allowedDownloadUrl(item.downloadUrl))
+      .map(item => ({
+        id: `${item.provider}:${item.providerId}`,
+        url: playerCompatibleUrl(item.format, item.downloadUrl!),
+        lang: canonicalLanguage(item.language),
+        // Nuvio uses this field as the visible track title in its subtitle picker.
+        label: item.label,
+      }));
+    reply.header("Cache-Control", "no-store");
     return reply.send({ subtitles });
-  });
+  };
+
+  app.get<{ Params: SubtitleRouteParams }>("/subtitles/:type/:videoId.json", handleSubtitles);
+  app.get<{ Params: SubtitleRouteParams }>("/subtitles/:type/:videoId/:extra.json", handleSubtitles);
+
+  // The format suffix is intentional: Nuvio's player infers ASS/SRT/VTT parsing
+  // from the URL before it downloads the redirected provider file.
+  app.get<{ Params: { filename: string }; Querystring: { url?: string } }>(
+    "/subtitle-file/:filename",
+    async (request, reply) => {
+      const format = request.params.filename.split(".").pop()?.toLowerCase();
+      if (!format || !["ass", "srt", "vtt"].includes(format)) return reply.code(400).send({ error: "Unsupported subtitle format" });
+      const upstream = request.query.url ? allowedDownloadUrl(request.query.url) : undefined;
+      if (!upstream) return reply.code(400).send({ error: "Unsupported subtitle download host" });
+      reply.header("Cache-Control", "private, max-age=60");
+      return reply.redirect(upstream.toString(), 302);
+    },
+  );
 }
