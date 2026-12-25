@@ -15,7 +15,7 @@ function normalizeLanguage(value: string): string {
 
 function optionalPositiveInteger(value: string | undefined, field: string, allowZero = false): number | undefined {
   if (value === undefined || value === "") return undefined;
-  if (!/^\\d{1,5}$/.test(value)) throw new Error(`${field} must be a positive whole number`);
+  if (!/^\d{1,5}$/.test(value)) throw new Error(`${field} must be a positive whole number`);
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed < (allowZero ? 0 : 1)) throw new Error(`${field} must be a positive whole number`);
   return parsed;
