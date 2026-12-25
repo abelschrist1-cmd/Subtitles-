@@ -1,4 +1,4 @@
-import type { AnimeIdentity, AnimeFormat } from "./types.js";
+import type { AnimeIdentity, AnimeFormat, AnimeEpisodeRequest } from "./types.js";
 import { uniqueTitleVariants } from "./title-normalizer.js";
 
 interface AniListMedia {
@@ -20,14 +20,15 @@ export class AniListAdapter {
   private readonly cache = new Map<string, { expiresAt: number; value: AnimeIdentity[] }>();
   constructor(private readonly endpoint = "https://graphql.anilist.co", private readonly ttlMs = 6 * 60 * 60 * 1000) {}
 
-  async search(title: string): Promise<AnimeIdentity[]> {
-    const key = title.trim().toLocaleLowerCase("en");
+  async search(title: string, identifiers?: Pick<AnimeEpisodeRequest, "anilistId" | "malId">): Promise<AnimeIdentity[]> {
+    const key = identifiers?.anilistId ? `anilist:${identifiers.anilistId}`
+      : identifiers?.malId ? `mal:${identifiers.malId}` : title.trim().toLocaleLowerCase("en");
     const cached = this.cache.get(key);
     if (cached && cached.expiresAt > Date.now()) return cached.value;
 
-    const query = `query ($search: String) {
+    const query = `query ($search: String, $id: Int, $idMal: Int) {
       Page(page: 1, perPage: 10) {
-        media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
+        media(search: $search, id: $id, idMal: $idMal, type: ANIME, sort: SEARCH_MATCH) {
           id idMal format episodes seasonYear
           title { romaji english native }
           synonyms
@@ -40,7 +41,14 @@ export class AniListAdapter {
       const response = await fetch(this.endpoint, {
         method: "POST",
         headers: { "content-type": "application/json", "accept": "application/json" },
-        body: JSON.stringify({ query, variables: { search: title } }),
+        body: JSON.stringify({
+          query,
+          variables: {
+            search: identifiers?.anilistId || identifiers?.malId ? undefined : title || undefined,
+            id: identifiers?.anilistId,
+            idMal: identifiers?.malId,
+          },
+        }),
         signal: controller.signal,
       });
       if (!response.ok) throw new Error(`AniList returned HTTP ${response.status}`);
@@ -53,11 +61,9 @@ export class AniListAdapter {
           item.title?.english ?? undefined, item.title?.romaji ?? undefined,
           item.title?.native ?? undefined, ...(item.synonyms ?? []),
         ]),
-        anilistId: item.id,
-        malId: item.idMal ?? undefined,
+        anilistId: item.id, malId: item.idMal ?? undefined,
         format: FORMAT_MAP[item.format ?? ""] ?? "UNKNOWN",
-        episodeCount: item.episodes ?? undefined,
-        seasonYear: item.seasonYear ?? undefined,
+        episodeCount: item.episodes ?? undefined, seasonYear: item.seasonYear ?? undefined,
       }));
       this.cache.set(key, { value: results, expiresAt: Date.now() + this.ttlMs });
       return results;
