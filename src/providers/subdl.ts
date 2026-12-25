@@ -5,7 +5,8 @@ import { parseAnimeRelease } from "../anime/release-parser.js";
 import type { ProviderCredentials } from "./credentials.js";
 
 const API = "https://api.subdl.com/api/v2";
-const TIMEOUT_MS = 6_500;
+const EXACT_TIMEOUT_MS = 2_500;
+const FALLBACK_TIMEOUT_MS = 4_000;
 const MAX_RESULTS = 30;
 const ALLOWED_DOWNLOAD_HOSTS = new Set(["dl.subdl.com", "subdl.com", "www.subdl.com"]);
 
@@ -178,8 +179,8 @@ export class SubDLProvider implements SubtitleProvider {
       else return [];
     }
 
-    const fetchPayload = async (url: URL): Promise<SearchPayload | null> => {
-      const response = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const fetchPayload = async (url: URL, timeoutMs: number): Promise<SearchPayload | null> => {
+      const response = await fetch(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
       if (response.status === 401 || response.status === 403 || response.status === 404) return null;
       if (response.status === 429) throw new Error("SubDL rate limit reached");
       if (!response.ok) throw new Error(`SubDL v2 search failed: HTTP ${response.status}`);
@@ -197,7 +198,15 @@ export class SubDLProvider implements SubtitleProvider {
       return [...direct, ...batched];
     };
 
-    const payload = await fetchPayload(endpoint);
+    // Reserve most of the provider deadline for title/alias discovery. A slow
+    // exact filename/IMDb lookup must not consume the entire Nuvio request window.
+    let payload: SearchPayload | null = null;
+    try {
+      payload = await fetchPayload(endpoint, EXACT_TIMEOUT_MS);
+    } catch (error) {
+      const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+      if (!timedOut) throw error;
+    }
     const exactResults = toCandidates(payload);
     const isVerifiedFullDubtitle = (candidate: SubtitleCandidate): boolean =>
       candidate.completeness === "full-dubtitle" &&
@@ -243,7 +252,7 @@ export class SubDLProvider implements SubtitleProvider {
       : [buildMetadataSearch(input.title)].filter((url): url is URL => Boolean(url));
     // Keep alias discovery bounded and parallel. Sequential 6.5s provider calls
     // can exceed the addon's request deadline before episode alternatives are tried.
-    const fallbackPayloads = await Promise.all(searches.map(search => fetchPayload(search)));
+    const fallbackPayloads = await Promise.all(searches.map(search => fetchPayload(search, FALLBACK_TIMEOUT_MS)));
     const fallbackResults = fallbackPayloads.flatMap(toCandidates);
 
     const combined = [...exactResults, ...fallbackResults];
