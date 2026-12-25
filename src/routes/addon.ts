@@ -150,12 +150,14 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
     const suppliedTitle = title;
     const imdbId = /^tt\d{5,12}$/i.test(episodeIdentity.videoId) ? episodeIdentity.videoId : undefined;
     let imdbMetadataTitle: string | undefined;
+    let imdbMetadataEpisodeMap: Array<{ absolute: number; season: number; episode: number }> | undefined;
     // IMDb is queried independently of the source filename. The filename is
     // only a fallback hint; the stable media ID supplies the metadata title.
     if (imdbId && imdbTitleResolver) {
       try {
         const metadata = await withDeadline(imdbTitleResolver.resolve(type, imdbId), "IMDb metadata");
         imdbMetadataTitle = metadata?.title;
+        imdbMetadataEpisodeMap = metadata?.episodeMap;
       } catch (error) {
         app.log.warn({ err: error, imdbId }, "IMDb title lookup failed; continuing with available title hints");
       }
@@ -166,6 +168,7 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
       type, videoId: episodeIdentity.videoId, filename, videoHash, videoSize,
       language: normalizeLanguage(query.language ?? process.env.DEFAULT_LANGUAGE ?? "eng"),
       title: metadataTitle, season, episode, absoluteEpisode,
+      episodeMap: imdbMetadataEpisodeMap,
       isAnime: /^(kitsu|mal|anilist):/i.test(episodeIdentity.videoId) || Boolean(extractFansubGroup(filename ?? "")),
     };
 
@@ -173,7 +176,7 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
       try {
         const resolved = await withDeadline(animeResolver.resolve({
           title: metadataTitle ?? parsedRelease?.title ?? "",
-          filename, season, episode, absoluteEpisode,
+          filename, season, episode, absoluteEpisode, episodeMap: imdbMetadataEpisodeMap,
           ...(externalAnimeId?.[1].toLowerCase() === "anilist" ? { anilistId: Number(externalAnimeId[2]) } : {}),
           ...(externalAnimeId?.[1].toLowerCase() === "mal" ? { malId: Number(externalAnimeId[2]) } : {}),
           kind: type === "movie" ? "movie" : "unknown",
