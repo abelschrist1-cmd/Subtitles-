@@ -3,8 +3,11 @@ export interface SubtitleRequest {
   type: MediaType; videoId: string; filename?: string; videoHash?: string; videoSize?: number; language: string;
 }
 export type SubtitleFormat = "ass" | "srt" | "vtt";
+export type SubtitleOrigin = "official" | "fan-made" | "unknown";
+
 export interface SubtitleCandidate {
   provider: string; providerId: string; language: string; format: SubtitleFormat;
+  origin?: SubtitleOrigin; originEvidence?: string; attachments?: string[];
   releaseName?: string; releaseGroup?: string; hashMatch?: boolean; filenameMatch?: number;
   episodeMatch?: boolean;
   completeness?: "full-dubtitle" | "signs-songs" | "dialogue" | "sdh" | "forced" | "unknown";
