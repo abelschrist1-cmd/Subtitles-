@@ -147,20 +147,20 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
     season ??= parsedRelease?.season;
     episode ??= parsedRelease?.episode;
     absoluteEpisode ??= parsedRelease?.absoluteEpisode;
-    const suppliedTitle = title ?? parsedRelease?.title;
+    const suppliedTitle = title;
     const imdbId = /^tt\\d{5,12}$/i.test(episodeIdentity.videoId) ? episodeIdentity.videoId : undefined;
-    let metadataTitle = suppliedTitle;
-    // Nuvio's IMDb ID is the stable identity. Resolve it to a metadata title
-    // even when there is no filename, then let AniList return the anime's
-    // canonical English/romaji/native names and synonyms.
-    if (!metadataTitle && imdbId && imdbTitleResolver) {
+    let imdbMetadataTitle: string | undefined;
+    // IMDb is queried independently of the source filename. The filename is
+    // only a fallback hint; the stable media ID supplies the metadata title.
+    if (imdbId && imdbTitleResolver) {
       try {
         const metadata = await withDeadline(imdbTitleResolver.resolve(type, imdbId), "IMDb metadata");
-        metadataTitle = metadata?.title;
+        imdbMetadataTitle = metadata?.title;
       } catch (error) {
-        app.log.warn({ err: error, imdbId }, "IMDb title lookup failed; continuing with ID-based search");
+        app.log.warn({ err: error, imdbId }, "IMDb title lookup failed; continuing with available title hints");
       }
     }
+    const metadataTitle = suppliedTitle ?? imdbMetadataTitle ?? parsedRelease?.title;
     const externalAnimeId = episodeIdentity.videoId.match(/^(anilist|mal):(\\d+)$/i);
     const subtitleRequest: SubtitleRequest = {
       type, videoId: episodeIdentity.videoId, filename, videoHash, videoSize,
