@@ -170,10 +170,12 @@ export class SubDLProvider implements SubtitleProvider {
 
     const payload = await fetchPayload(endpoint);
     const exactResults = toCandidates(payload);
-    if (exactResults.length || !input.filename?.trim()) return exactResults.slice(0, MAX_RESULTS);
+    const hasVerifiedDubtitle = exactResults.some(candidate => candidate.completeness === "full-dubtitle");
+    // Anime searches broaden when the exact release only returns dialogue or signs-only tracks.
+    if (!input.filename?.trim() || (exactResults.length > 0 && (!input.isAnime || hasVerifiedDubtitle))) {
+      return exactResults.slice(0, MAX_RESULTS);
+    }
 
-    // Exact release search is preferred. If it has no usable file, broaden once
-    // to the title/IMDb catalogue rather than silently returning an empty row.
     const fallback = new URL(`${API}/subtitles/search`);
     fallback.searchParams.set("languages", languageParam(input.language));
     fallback.searchParams.set("unpack", "1");
@@ -183,6 +185,7 @@ export class SubDLProvider implements SubtitleProvider {
     if (/^tt\d+$/i.test(input.videoId)) fallback.searchParams.set("imdb_id", input.videoId);
     else if (input.title && input.title.trim().length >= 2) fallback.searchParams.set("film_name", input.title.slice(0, 160));
     else return [];
-    return toCandidates(await fetchPayload(fallback)).slice(0, MAX_RESULTS);
+    const fallbackResults = toCandidates(await fetchPayload(fallback));
+    return [...exactResults, ...fallbackResults].slice(0, MAX_RESULTS);
   }
 }
