@@ -2,7 +2,7 @@
 
 Subtitle+ is the website and product brand. Subtitles+ is the installable addon for Nuvio and Stremio-compatible clients. Smart Subtitles is the anime-first matching and subtitle intelligence engine.
 
-## Current foundation (0.3.0)
+## Current foundation (0.5.0)
 
 - Stremio-compatible addon manifest and subtitle endpoint.
 - AniList GraphQL metadata adapter with in-memory TTL cache.
@@ -46,7 +46,7 @@ AniList supplies anime identity, aliases, format and episode-count metadata. It 
 No live subtitle provider is enabled yet. Provider integrations must be implemented against documented APIs and their licensing, rate limits and redistribution terms.
 
 
-## BYOK and provider work (0.3.0 foundation)
+## BYOK and provider work (0.5.0 foundation)
 
 - User-supplied OpenSubtitles and SubDL keys are the selected configuration model.
 - AES-256-GCM credential encryption utility added; production use requires a secret `CREDENTIAL_ENCRYPTION_KEY`.
