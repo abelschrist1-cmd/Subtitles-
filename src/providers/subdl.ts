@@ -114,8 +114,12 @@ function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest, 
     if (input.type === "series" && input.season !== undefined && input.episode !== undefined) {
       if (candidateSeason !== undefined && candidateEpisode !== undefined) {
         episodeMatch = input.season === candidateSeason && input.episode === candidateEpisode;
-      } else if (input.absoluteEpisode !== undefined && candidateAbsolute !== undefined) {
-        episodeMatch = input.absoluteEpisode === candidateAbsolute;
+      } else if (candidateAbsolute !== undefined) {
+        const mappedEpisode = input.episodeMap?.find(item =>
+          item.season === input.season && item.episode === input.episode
+        )?.absolute;
+        if (mappedEpisode !== undefined) episodeMatch = mappedEpisode === candidateAbsolute;
+        else if (input.absoluteEpisode !== undefined) episodeMatch = input.absoluteEpisode === candidateAbsolute;
       }
     } else if (input.type === "series" && input.absoluteEpisode !== undefined && candidateAbsolute !== undefined) {
       episodeMatch = input.absoluteEpisode === candidateAbsolute;
