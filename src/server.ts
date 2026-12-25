@@ -8,6 +8,7 @@ import { OpenSubtitlesProvider } from "./providers/opensubtitles.js";
 import { SubDLProvider } from "./providers/subdl.js";
 import { AnimeResolver } from "./anime/resolver.js";
 import { AniListAdapter } from "./anime/anilist-adapter.js";
+import { ImdbTitleResolver } from "./anime/imdb-title-resolver.js";
 import { parseAnimeRelease } from "./anime/release-parser.js";
 
 const app = Fastify({
@@ -18,6 +19,7 @@ const registry = new ProviderRegistry();
 registry.register(new OpenSubtitlesProvider());
 registry.register(new SubDLProvider());
 const animeResolver = new AnimeResolver([new AniListAdapter()]);
+const imdbTitleResolver = new ImdbTitleResolver();
 
 await app.register(cors, { origin: true });
 await app.register(fastifyStatic, {
@@ -40,7 +42,7 @@ if (process.env.NODE_ENV !== "production") {
   );
 }
 
-await registerAddonRoutes(app, registry, animeResolver);
+await registerAddonRoutes(app, registry, animeResolver, imdbTitleResolver);
 const port = Number(process.env.PORT ?? 10000);
 const host = process.env.HOST ?? "0.0.0.0";
 await app.listen({ port, host });
