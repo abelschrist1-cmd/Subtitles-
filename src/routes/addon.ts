@@ -143,6 +143,9 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
     }
 
     const parsedRelease = filename ? parseAnimeRelease(filename) : undefined;
+    season ??= parsedRelease?.season;
+    episode ??= parsedRelease?.episode;
+    absoluteEpisode ??= parsedRelease?.absoluteEpisode;
     const resolvedTitle = title ?? parsedRelease?.title;
     const subtitleRequest: SubtitleRequest = {
       type, videoId: episodeIdentity.videoId, filename, videoHash, videoSize,
