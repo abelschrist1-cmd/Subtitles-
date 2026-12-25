@@ -4,6 +4,7 @@ import type { ProviderCredentials } from "../config/credential-vault.js";
 import { ProviderRegistry } from "../providers/registry.js";
 import { rankCandidates, canonicalLanguage } from "../intelligence/ranker.js";
 import { parseAnimeRelease } from "../anime/release-parser.js";
+import { extractFansubGroup } from "../intelligence/dubtitle.js";
 import type { AnimeResolver } from "../anime/resolver.js";
 
 const addonId = "community.subtitles-plus";
@@ -147,7 +148,7 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
       type, videoId: episodeIdentity.videoId, filename, videoHash, videoSize,
       language: normalizeLanguage(query.language ?? process.env.DEFAULT_LANGUAGE ?? "eng"),
       title: resolvedTitle, season, episode, absoluteEpisode,
-      isAnime: /^(kitsu|mal|anilist):/i.test(episodeIdentity.videoId),
+      isAnime: /^(kitsu|mal|anilist):/i.test(episodeIdentity.videoId) || Boolean(extractFansubGroup(filename ?? "")),
     };
 
     if (type === "series" && animeResolver && filename) {
