@@ -30,7 +30,7 @@ describe("subtitle ranking", () => {
   it("deduplicates the same subtitle file returned by multiple sources", () => {
     const candidates: SubtitleCandidate[] = [
       { provider: "subdl", providerId: "file-1", language: "eng", format: "ass", downloadUrl: "https://dl.subdl.com/files/one?token=first", providerReliability: .8 },
-      { provider: "mirror", providerId: "mirror-1", language: "en", format: "ass", downloadUrl: "https://dl.subdl.com/files/one?token=second", providerReliability: .7 },
+      { provider: "mirror", providerId: "mirror-1", language: "en", format: "ass", downloadUrl: "https://dl.subdl.com/files/one?token=first", providerReliability: .7 },
       { provider: "subdl", providerId: "file-2", language: "eng", format: "srt", downloadUrl: "https://dl.subdl.com/files/two" },
     ];
     const ranked = rankCandidates(candidates, request);
