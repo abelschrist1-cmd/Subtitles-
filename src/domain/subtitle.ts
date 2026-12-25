@@ -7,6 +7,9 @@ export interface SubtitleRequest {
   videoSize?: number;
   language: string;
   title?: string;
+  /** Canonical AniList title and alternate titles resolved from the media ID. */
+  animeAliases?: string[];
+  animeId?: number;
   season?: number;
   episode?: number;
   absoluteEpisode?: number;

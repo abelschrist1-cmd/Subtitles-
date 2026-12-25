@@ -6,6 +6,7 @@ import { rankCandidates, canonicalLanguage } from "../intelligence/ranker.js";
 import { parseAnimeRelease } from "../anime/release-parser.js";
 import { extractFansubGroup } from "../intelligence/dubtitle.js";
 import type { AnimeResolver } from "../anime/resolver.js";
+import type { ImdbTitleResolver } from "../anime/imdb-title-resolver.js";
 
 const addonId = "community.subtitles-plus";
 const addonName = "Subtitles+";
@@ -103,7 +104,7 @@ function playerCompatibleUrl(format: string, upstream: string): string {
   return url.toString();
 }
 
-export async function registerAddonRoutes(app: FastifyInstance, registry: ProviderRegistry, animeResolver?: AnimeResolver): Promise<void> {
+export async function registerAddonRoutes(app: FastifyInstance, registry: ProviderRegistry, animeResolver?: AnimeResolver, imdbTitleResolver?: ImdbTitleResolver): Promise<void> {
   app.get("/manifest.json", async (_request, reply) => reply.send({
     id: addonId, version: ADDON_VERSION, name: addonName,
     description: "Anime-first dubtitle discovery powered by Smart Subtitles",
@@ -146,26 +147,42 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
     season ??= parsedRelease?.season;
     episode ??= parsedRelease?.episode;
     absoluteEpisode ??= parsedRelease?.absoluteEpisode;
-    const resolvedTitle = title ?? parsedRelease?.title;
+    const suppliedTitle = title;
+    const imdbId = /^tt\d{5,12}$/i.test(episodeIdentity.videoId) ? episodeIdentity.videoId : undefined;
+    let imdbMetadataTitle: string | undefined;
+    // IMDb is queried independently of the source filename. The filename is
+    // only a fallback hint; the stable media ID supplies the metadata title.
+    if (imdbId && imdbTitleResolver) {
+      try {
+        const metadata = await withDeadline(imdbTitleResolver.resolve(type, imdbId), "IMDb metadata");
+        imdbMetadataTitle = metadata?.title;
+      } catch (error) {
+        app.log.warn({ err: error, imdbId }, "IMDb title lookup failed; continuing with available title hints");
+      }
+    }
+    const metadataTitle = suppliedTitle ?? imdbMetadataTitle ?? parsedRelease?.title;
+    const externalAnimeId = episodeIdentity.videoId.match(/^(anilist|mal):(\d+)$/i);
     const subtitleRequest: SubtitleRequest = {
       type, videoId: episodeIdentity.videoId, filename, videoHash, videoSize,
       language: normalizeLanguage(query.language ?? process.env.DEFAULT_LANGUAGE ?? "eng"),
-      title: resolvedTitle, season, episode, absoluteEpisode,
+      title: metadataTitle, season, episode, absoluteEpisode,
       isAnime: /^(kitsu|mal|anilist):/i.test(episodeIdentity.videoId) || Boolean(extractFansubGroup(filename ?? "")),
     };
 
-    // Resolve both movies and series. Nuvio commonly supplies IMDb IDs for
-    // anime films, so the ID alone cannot identify anime; use the supplied
-    // display title or parsed source filename before selecting providers.
-    const animeLookupTitle = resolvedTitle ?? filename;
-    if (animeResolver && animeLookupTitle) {
+    if (animeResolver && (metadataTitle || filename || externalAnimeId)) {
       try {
         const resolved = await withDeadline(animeResolver.resolve({
-          title: animeLookupTitle, filename, season, episode, absoluteEpisode,
+          title: metadataTitle ?? parsedRelease?.title ?? "",
+          filename, season, episode, absoluteEpisode,
+          ...(externalAnimeId?.[1].toLowerCase() === "anilist" ? { anilistId: Number(externalAnimeId[2]) } : {}),
+          ...(externalAnimeId?.[1].toLowerCase() === "mal" ? { malId: Number(externalAnimeId[2]) } : {}),
           kind: type === "movie" ? "movie" : "unknown",
         }), "anime metadata");
         if (resolved && (type !== "movie" || resolved.anime.format === "MOVIE")) {
           subtitleRequest.isAnime = true;
+          subtitleRequest.title = resolved.anime.canonicalTitle;
+          subtitleRequest.animeAliases = resolved.anime.aliases;
+          subtitleRequest.animeId = resolved.anime.anilistId;
         }
         if (type === "series" && resolved?.episodeResolution && !resolved.episodeResolution.matched && resolved.episodeResolution.numbering !== "unknown") {
           return reply.send({ subtitles: [], diagnostics: { animeMatched: true, episodeMatch: false, reason: resolved.episodeResolution.reason } });

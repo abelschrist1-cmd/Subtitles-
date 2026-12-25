@@ -171,21 +171,50 @@ export class SubDLProvider implements SubtitleProvider {
     const payload = await fetchPayload(endpoint);
     const exactResults = toCandidates(payload);
     const hasVerifiedDubtitle = exactResults.some(candidate => candidate.completeness === "full-dubtitle" && !candidate.machineGenerated && !candidate.machineTranslated && candidate.episodeMatch !== false && (candidate.filenameMatch === undefined || candidate.filenameMatch >= 0.65));
-    // Anime searches broaden when the exact release only returns dialogue or signs-only tracks.
-    if (!input.filename?.trim() || (exactResults.length > 0 && (!input.isAnime || hasVerifiedDubtitle))) {
-      return exactResults.slice(0, MAX_RESULTS);
+    // Anime requests broaden from the stable media ID to canonical and alternate
+    // titles unless a credible human full-dubtitle is already available.
+    const shouldSearchMetadata = input.isAnime === true
+      ? !hasVerifiedDubtitle
+      : Boolean(input.filename?.trim()) && exactResults.length === 0;
+    if (!shouldSearchMetadata) return exactResults.slice(0, MAX_RESULTS);
+
+    const buildMetadataSearch = (title?: string): URL | undefined => {
+      const search = new URL(`${API}/subtitles/search`);
+      search.searchParams.set("languages", languageParam(input.language));
+      search.searchParams.set("unpack", "1");
+      search.searchParams.set("type", input.type === "movie" ? "movie" : "tv");
+      if (input.season !== undefined) search.searchParams.set("season", String(input.season));
+      if (input.episode !== undefined) search.searchParams.set("episode", String(input.episode));
+      if (title && title.trim().length >= 2) search.searchParams.set("film_name", title.slice(0, 160));
+      else if (/^tt\d+$/i.test(input.videoId)) search.searchParams.set("imdb_id", input.videoId);
+      else return undefined;
+      return search;
+    };
+
+    const titles = input.isAnime
+      ? [...new Set([input.title, ...(input.animeAliases ?? [])].filter((value): value is string => Boolean(value?.trim())))]
+      : [];
+    const searches = input.isAnime
+      ? titles.map(title => buildMetadataSearch(title)).filter((url): url is URL => Boolean(url))
+      : [buildMetadataSearch()].filter((url): url is URL => Boolean(url));
+    const fallbackResults: SubtitleCandidate[] = [];
+    for (const search of searches) {
+      const found = toCandidates(await fetchPayload(search));
+      fallbackResults.push(...found);
+      const hasDubtitle = [...exactResults, ...fallbackResults].some(candidate =>
+        candidate.completeness === "full-dubtitle" && !candidate.machineGenerated &&
+        !candidate.machineTranslated && candidate.episodeMatch !== false &&
+        (candidate.filenameMatch === undefined || candidate.filenameMatch >= 0.65)
+      );
+      if (hasDubtitle) break;
     }
 
-    const fallback = new URL(`${API}/subtitles/search`);
-    fallback.searchParams.set("languages", languageParam(input.language));
-    fallback.searchParams.set("unpack", "1");
-    fallback.searchParams.set("type", input.type === "movie" ? "movie" : "tv");
-    if (input.season !== undefined) fallback.searchParams.set("season", String(input.season));
-    if (input.episode !== undefined) fallback.searchParams.set("episode", String(input.episode));
-    if (/^tt\d+$/i.test(input.videoId)) fallback.searchParams.set("imdb_id", input.videoId);
-    else if (input.title && input.title.trim().length >= 2) fallback.searchParams.set("film_name", input.title.slice(0, 160));
-    else return [];
-    const fallbackResults = toCandidates(await fetchPayload(fallback));
-    return [...exactResults, ...fallbackResults].slice(0, MAX_RESULTS);
+    const combined = [...exactResults, ...fallbackResults];
+    const unique = new Map<string, SubtitleCandidate>();
+    for (const candidate of combined) {
+      const key = `${candidate.providerId}:${candidate.downloadUrl ?? ""}`;
+      if (!unique.has(key)) unique.set(key, candidate);
+    }
+    return [...unique.values()].slice(0, MAX_RESULTS);
   }
 }
