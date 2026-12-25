@@ -53,6 +53,33 @@ describe("SubDLProvider v2", () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain("imdb_id=tt0133093");
   });
 
+
+  it("uses IMDb ID first, then searches canonical anime title and native aliases", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: true,
+        subtitles: [{ n_id: "native-hit", tags: ["full dubtitles"], unpack_files: [{
+          file_n_id: "native-file", name: "Gekijouban Naruto.ass",
+          url: "https://dl.subdl.com/subtitle/native.ass", language: "en", format: "ass"
+        }]}]
+      }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const results = await new SubDLProvider().search({
+      type: "movie", videoId: "tt3717532", title: "The Last: Naruto the Movie",
+      animeAliases: ["The Last", "The Last Naruto Movie", "ザ・ラスト -ナルト・ザ・ムービー-"],
+      animeId: 2144, language: "eng", isAnime: true
+    }, { subdlApiKey: "test-key" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("imdb_id=tt3717532");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("film_name=The+Last%3A+Naruto+the+Movie");
+    expect(String(fetchMock.mock.calls[2][0])).toContain("film_name=%E3%82%B6");
+    expect(results.map(result => result.providerId)).toContain("native-file");
+  });
+
   it("rejects untrusted download hosts and avoids requests without a per-installation key", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({
