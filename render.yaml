@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: smart-subtitle-plus
+    name: subtitles-plus-api
     runtime: node
     plan: free
     buildCommand: npm install && npm run build
@@ -10,6 +10,4 @@ services:
       - key: NODE_ENV
         value: production
       - key: DEFAULT_LANGUAGE
-        value: en
-      - key: PUBLIC_BASE_URL
-        sync: false
+        value: eng

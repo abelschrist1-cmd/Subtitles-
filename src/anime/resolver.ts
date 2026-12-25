@@ -41,8 +41,12 @@ export class AnimeResolver {
               ...(parsed ? variants.map(alias => titleSimilarity(parsed.title, alias)) : []));
             const finalScore = idMatch ? 1 : score;
             const normalizedInput = input.title.trim().toLocaleLowerCase("en");
+            const canonicalExact = anime.canonicalTitle.trim().toLocaleLowerCase("en") === normalizedInput;
+            const aliasExact = anime.aliases.some(alias => alias.trim().toLocaleLowerCase("en") === normalizedInput);
             const matchedBy = idMatch ? "external-id"
-              : variants.some(alias => alias.trim().toLocaleLowerCase("en") === normalizedInput) ? "canonical-title" : "alias";
+              : canonicalExact ? "canonical-title"
+              : aliasExact ? "alias"
+              : "canonical-title";
             const previous = candidates.get(id);
             if (!previous || finalScore > previous.score) candidates.set(id, { anime, score: finalScore, matchedBy });
           }
