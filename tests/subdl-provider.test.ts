@@ -46,11 +46,14 @@ describe("SubDLProvider v2", () => {
   });
 
   it("uses the documented title/IMDb search when no filename is available", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 }));
+    const emptyResponse = () => new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 });
+    const fetchMock = vi.fn().mockResolvedValueOnce(emptyResponse()).mockResolvedValueOnce(emptyResponse());
     vi.stubGlobal("fetch", fetchMock);
     await new SubDLProvider().search({ type: "movie", videoId: "tt0133093", title: "The Matrix", language: "eng" }, { subdlApiKey: "key" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(String(fetchMock.mock.calls[0][0])).toContain("/api/v2/subtitles/search?");
     expect(String(fetchMock.mock.calls[0][0])).toContain("imdb_id=tt0133093");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("film_name=The+Matrix");
   });
 
 
