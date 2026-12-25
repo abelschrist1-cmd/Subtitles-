@@ -46,7 +46,32 @@ describe("OpenSubtitlesProvider", () => {
     expect(fetchMock.mock.calls[1][0]).toBe("https://api.opensubtitles.com/api/v1/download");
   });
 
-  it("does not make network requests when no per-installation key is configured", async () => {
+
+  it("marks OpenSubtitles releases from a different season as mismatches", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        data: [{ attributes: {
+          language: "en", release: "Anime.S02E06.DUBTITLES",
+          files: [{ file_id: 987, file_name: "Anime.S02E06.ass" }]
+        }}]
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        link: "https://dl.opensubtitles.example/wrong-season.ass"
+      }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const results = await new OpenSubtitlesProvider().search({
+      type: "series", videoId: "tt1234567", title: "Anime",
+      filename: "Anime.S01E06.mkv", language: "eng",
+      season: 1, episode: 6, isAnime: true
+    }, { openSubtitlesApiKey: "test-key" });
+
+    expect(results).toHaveLength(1);
+    expect(results[0].episodeMatch).toBe(false);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("query=Anime");
+  });
+
+    it("does not make network requests when no per-installation key is configured", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
