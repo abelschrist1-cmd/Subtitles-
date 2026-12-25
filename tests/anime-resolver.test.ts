@@ -33,6 +33,29 @@ describe("AnimeResolver", () => {
     expect(result?.confidence).toBe(1);
   });
 
+
+  it("resolves anime movie titles without requiring an episode filename", async () => {
+    const narutoMovie: AnimeIdentity = {
+      canonicalTitle: "The Last: Naruto the Movie",
+      aliases: ["The Last Naruto the Movie", "The Last"],
+      anilistId: 208,
+      format: "MOVIE",
+    };
+    const adapter: AnimeMetadataAdapter = { search: async () => [narutoMovie] };
+    const resolver = new AnimeResolver([adapter]);
+    const result = await resolver.resolve({ title: "The Last: Naruto the Movie", kind: "movie" });
+    expect(result?.anime.format).toBe("MOVIE");
+    expect(result?.matchedBy).toBe("canonical-title");
+  });
+
+  it("does not classify a same-title TV series as an anime movie", async () => {
+    const tvAnime: AnimeIdentity = { ...frieren, format: "TV" };
+    const adapter: AnimeMetadataAdapter = { search: async () => [tvAnime] };
+    const resolver = new AnimeResolver([adapter]);
+    const result = await resolver.resolve({ title: "Frieren: Beyond Journey's End", kind: "movie" });
+    expect(result).toBeNull();
+  });
+
   it("does not accept an unrelated title based on weak token overlap", async () => {
     const adapter: AnimeMetadataAdapter = { search: async () => [frieren] };
     const resolver = new AnimeResolver([adapter]);
