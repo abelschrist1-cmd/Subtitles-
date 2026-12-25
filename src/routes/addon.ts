@@ -148,7 +148,7 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
     episode ??= parsedRelease?.episode;
     absoluteEpisode ??= parsedRelease?.absoluteEpisode;
     const suppliedTitle = title;
-    const imdbId = /^tt\\d{5,12}$/i.test(episodeIdentity.videoId) ? episodeIdentity.videoId : undefined;
+    const imdbId = /^tt\d{5,12}$/i.test(episodeIdentity.videoId) ? episodeIdentity.videoId : undefined;
     let imdbMetadataTitle: string | undefined;
     // IMDb is queried independently of the source filename. The filename is
     // only a fallback hint; the stable media ID supplies the metadata title.
@@ -161,7 +161,7 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
       }
     }
     const metadataTitle = suppliedTitle ?? imdbMetadataTitle ?? parsedRelease?.title;
-    const externalAnimeId = episodeIdentity.videoId.match(/^(anilist|mal):(\\d+)$/i);
+    const externalAnimeId = episodeIdentity.videoId.match(/^(anilist|mal):(\d+)$/i);
     const subtitleRequest: SubtitleRequest = {
       type, videoId: episodeIdentity.videoId, filename, videoHash, videoSize,
       language: normalizeLanguage(query.language ?? process.env.DEFAULT_LANGUAGE ?? "eng"),
