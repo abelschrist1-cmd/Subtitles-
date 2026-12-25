@@ -1,6 +1,6 @@
-# Smart Subtitle+
+# Subtitle+
 
-Anime-first subtitle discovery for Nuvio and Stremio-compatible clients.
+Subtitle+ is the website and product brand. Subtitles+ is the installable addon for Nuvio and Stremio-compatible clients. Smart Subtitles is the anime-first matching and subtitle intelligence engine.
 
 ## Current foundation (0.3.0)
 
@@ -41,7 +41,7 @@ Tests: `npm test`
 
 ## Important boundaries
 
-AniList supplies anime identity, aliases, format and episode-count metadata. It does not provide a universal episode-by-episode crosswalk between every season numbering scheme and absolute numbering. Smart Subtitle+ therefore only converts between those systems when an explicit episode map is available; it will not silently guess.
+AniList supplies anime identity, aliases, format and episode-count metadata. It does not provide a universal episode-by-episode crosswalk between every season numbering scheme and absolute numbering. Smart Subtitles therefore only converts between those systems when an explicit episode map is available; it will not silently guess.
 
 No live subtitle provider is enabled yet. Provider integrations must be implemented against documented APIs and their licensing, rate limits and redistribution terms.
 
@@ -59,7 +59,7 @@ The provider adapters are registered in the runtime and the OpenSubtitles adapte
 
 ## Website
 
-The responsive Smart Subtitle+ website is served from the same Fastify app.
+The responsive Subtitle+ website is deployed separately as a free static site. The Subtitles+ addon API is a separate free Render web service. Smart Subtitles powers anime recognition, episode resolution and candidate ranking.
 
 - Landing page: `/`
 - Static assets: `/styles.css`, `/app.js`
