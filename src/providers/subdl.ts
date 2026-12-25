@@ -13,6 +13,11 @@ function languageCode(value: string): string {
   return normalized;
 }
 
+function normalizeLanguage(value: string | undefined, fallback: string): string {
+  const normalized = (value ?? fallback).toLowerCase();
+  return normalized === "en" || normalized === "english" ? "eng" : normalized;
+}
+
 interface SubDlFile {
   file_name?: string;
   url?: string;
@@ -58,7 +63,7 @@ export class SubDLProvider implements SubtitleProvider {
         return [{
           provider: this.id,
           providerId: `${index}:${fileIndex}`,
-          language: file.lang ?? entry.lang ?? input.language,
+          language: normalizeLanguage(file.lang ?? entry.lang, input.language),
           format,
           releaseName: entry.release_name ?? name,
           filenameMatch: score === undefined ? undefined : Math.max(0, Math.min(1, score)),
