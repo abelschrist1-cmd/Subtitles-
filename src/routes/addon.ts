@@ -13,11 +13,11 @@ function normalizeLanguage(value: string): string {
   return canonicalLanguage(value || "eng");
 }
 
-function optionalPositiveInteger(value: string | undefined, field: string): number | undefined {
+function optionalPositiveInteger(value: string | undefined, field: string, allowZero = false): number | undefined {
   if (value === undefined || value === "") return undefined;
   if (!/^\\d{1,5}$/.test(value)) throw new Error(`${field} must be a positive whole number`);
   const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed < 1) throw new Error(`${field} must be a positive whole number`);
+  if (!Number.isSafeInteger(parsed) || parsed < (allowZero ? 0 : 1)) throw new Error(`${field} must be a positive whole number`);
   return parsed;
 }
 
@@ -61,7 +61,7 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
     let filename: string | undefined, title: string | undefined, videoHash: string | undefined;
     try {
       videoSize = optionalPositiveInteger(query.videoSize, "videoSize");
-      season = optionalPositiveInteger(query.season, "season");
+      season = optionalPositiveInteger(query.season, "season", true);
       episode = optionalPositiveInteger(query.episode, "episode");
       absoluteEpisode = optionalPositiveInteger(query.absoluteEpisode, "absoluteEpisode");
       filename = boundedText(query.filename, "filename");
