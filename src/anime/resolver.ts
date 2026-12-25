@@ -4,7 +4,7 @@ import { resolveEpisodeNumbering } from "./episode-resolver.js";
 import { titleSimilarity, uniqueTitleVariants } from "./title-normalizer.js";
 
 export interface AnimeMetadataAdapter {
-  search(title: string): Promise<AnimeIdentity[]>;
+  search(title: string, identifiers?: Pick<AnimeEpisodeRequest, "anilistId" | "malId">): Promise<AnimeIdentity[]>;
 }
 
 export interface AnimeResolverOptions {
@@ -20,30 +20,34 @@ export class AnimeResolver {
 
   async resolve(input: AnimeEpisodeRequest): Promise<ResolvedAnimeEpisode | null> {
     const parsed = input.filename ? parseAnimeRelease(input.filename) : undefined;
-    const searchTitles = uniqueTitleVariants([
-      input.title,
-      parsed?.title,
-      input.episodeTitle,
-    ]).slice(0, this.options.maximumSearchVariants ?? 3);
-
+    const searchTitles = uniqueTitleVariants([input.title, parsed?.title, input.episodeTitle])
+      .slice(0, this.options.maximumSearchVariants ?? 3);
     const candidates = new Map<string, { anime: AnimeIdentity; score: number; matchedBy: ResolvedAnimeEpisode["matchedBy"] }>();
+
     for (const adapter of this.adapters) {
-      for (const title of searchTitles) {
+      const queries = searchTitles.length ? searchTitles : [""];
+      if (input.anilistId !== undefined || input.malId !== undefined) queries.unshift("");
+      for (const title of [...new Set(queries)]) {
         try {
-          const results = await adapter.search(title);
+          const results = await adapter.search(title, { anilistId: input.anilistId, malId: input.malId });
           for (const anime of results) {
             const id = anime.anilistId ? `anilist:${anime.anilistId}` : anime.malId ? `mal:${anime.malId}` : anime.canonicalTitle;
-            const variants = uniqueTitleVariants([anime.canonicalTitle, ...anime.aliases]);
-            const score = Math.max(0, ...variants.map(alias => titleSimilarity(input.title, alias)), ...(parsed ? variants.map(alias => titleSimilarity(parsed.title, alias)) : []));
+            const hasExternalId = input.anilistId !== undefined || input.malId !== undefined;
             const idMatch = (input.anilistId !== undefined && anime.anilistId === input.anilistId)
               || (input.malId !== undefined && anime.malId === input.malId);
+            if (hasExternalId && !idMatch) continue;
+            const variants = uniqueTitleVariants([anime.canonicalTitle, ...anime.aliases]);
+            const score = Math.max(0, ...variants.map(alias => titleSimilarity(input.title, alias)),
+              ...(parsed ? variants.map(alias => titleSimilarity(parsed.title, alias)) : []));
             const finalScore = idMatch ? 1 : score;
-            const matchedBy = idMatch ? "external-id" : variants.some(alias => alias.toLowerCase() === input.title.toLowerCase()) ? "canonical-title" : "alias";
+            const normalizedInput = input.title.trim().toLocaleLowerCase("en");
+            const matchedBy = idMatch ? "external-id"
+              : variants.some(alias => alias.trim().toLocaleLowerCase("en") === normalizedInput) ? "canonical-title" : "alias";
             const previous = candidates.get(id);
             if (!previous || finalScore > previous.score) candidates.set(id, { anime, score: finalScore, matchedBy });
           }
         } catch {
-          // A provider outage must not prevent other metadata adapters from resolving.
+          // One metadata outage must not prevent other adapters from resolving.
         }
       }
     }
@@ -52,9 +56,7 @@ export class AnimeResolver {
     const threshold = this.options.minimumTitleConfidence ?? 0.72;
     if (!best || best.score < threshold) return null;
 
-    const episodeResolution = parsed
-      ? resolveEpisodeNumbering(input, parsed)
-      : undefined;
+    const episodeResolution = parsed ? resolveEpisodeNumbering(input, parsed) : undefined;
     return {
       anime: best.anime,
       season: input.season ?? parsed?.season,
