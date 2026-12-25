@@ -40,6 +40,9 @@ describe("OpenSubtitlesProvider", () => {
       downloadUrl: "https://dl.opensubtitles.example/subtitle.ass",
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("imdb_id=tt123");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("season_number=1");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("episode_number=2");
     expect(fetchMock.mock.calls[1][0]).toBe("https://api.opensubtitles.com/api/v1/download");
   });
 
