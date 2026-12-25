@@ -1,9 +1,10 @@
 import type { SubtitleCandidate, SubtitleRequest } from "../domain/subtitle.js";
 import type { SubtitleProvider } from "./types.js";
 import type { ProviderCredentials } from "./credentials.js";
+import { classifyDubtitle, extractFansubGroup } from "../intelligence/dubtitle.js";
 
 const API = "https://api.opensubtitles.com/api/v1";
-const USER_AGENT = "SmartSubtitlesEngine v0.6.0";
+const USER_AGENT = "SmartSubtitlesEngine v1.0.0";
 const MAX_DOWNLOAD_LINKS_PER_SEARCH = 5;
 
 function extension(name?: string): "ass" | "srt" | "vtt" | undefined {
