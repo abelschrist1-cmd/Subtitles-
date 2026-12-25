@@ -55,3 +55,15 @@ No live subtitle provider is enabled yet. Provider integrations must be implemen
 - Provider documentation records current API endpoints, download behavior, rate-limit requirements, and community archive constraints.
 
 The credential vault and provider adapters are foundation code only: they are not yet wired into persistent per-installation configuration, the addon settings page, or the subtitle download proxy. No provider is enabled in production by this change.
+
+
+## Website
+
+The responsive Smart Subtitle+ website is served from the same Fastify app.
+
+- Landing page: `/`
+- Static assets: `/styles.css`, `/app.js`
+- Design: black, purple and violet visual system; responsive desktop/mobile layouts; scroll reveals; animated anime poster rail powered by AniList public metadata; feature, workflow, provider and settings sections.
+- The settings panel is an interactive frontend preview. Provider key submission is intentionally not enabled until authenticated per-installation storage and the secure settings API are implemented. The preview does not save or transmit API keys.
+
+Run locally with `npm install && npm run dev`, then open `http://localhost:10000`.
