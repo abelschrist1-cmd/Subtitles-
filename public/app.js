@@ -41,3 +41,21 @@ $$('.faq-list details').forEach(detail=>detail.addEventListener('toggle',()=>{if
  $$('img').forEach(img=>{if(!img.hasAttribute('loading')&&!img.closest('.brand'))img.loading='lazy';img.decoding='async';});
  if(matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)').matches){const card=$('.hero-product');if(card){let frame=0;card.addEventListener('pointermove',e=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{const r=card.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;card.style.transform='perspective(1200px) rotateY('+(-5+x*4)+'deg) rotateX('+(-y*3)+'deg) rotateZ(-1deg) translateY(-3px)';});});card.addEventListener('pointerleave',()=>{cancelAnimationFrame(frame);card.style.transform='';});}}
 })();
+
+/* Navigation state: keep the menu, section indicator and mobile dock in sync. */
+(()=>{
+ const header=$('.site-header'),nav=$('.main-nav'),toggle=$('.nav-toggle'),dock=$('.mobile-dock');
+ if(!header||!nav||!toggle)return;
+ const close=()=>{nav.classList.remove('open');toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','Open navigation');};
+ const open=()=>{nav.classList.add('open');toggle.setAttribute('aria-expanded','true');toggle.setAttribute('aria-label','Close navigation');};
+ toggle.addEventListener('click',()=>nav.classList.contains('open')?close():open());
+ nav.querySelectorAll('a').forEach(link=>link.addEventListener('click',close));
+ document.addEventListener('click',event=>{if(nav.classList.contains('open')&&!header.contains(event.target))close();});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&nav.classList.contains('open')){close();toggle.focus();}});
+ const sectionLinks=[...nav.querySelectorAll('a[href^="#"]')];
+ const dockLinks=[...(dock?.querySelectorAll('a[href^="#"]')??[])];
+ const allLinks=[...sectionLinks,...dockLinks];
+ const sections=[...new Set(allLinks.map(link=>document.querySelector(link.getAttribute('href'))).filter(Boolean))];
+ if('IntersectionObserver'in window){const observer=new IntersectionObserver(entries=>{entries.forEach(entry=>{if(!entry.isIntersecting)return;const hash='#'+entry.target.id;allLinks.forEach(link=>{const active=link.getAttribute('href')===hash;if(link.closest('.main-nav')){link.classList.toggle('current',active);if(active)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');}else link.classList.toggle('active',active);});});},{rootMargin:'-34% 0px -56% 0px',threshold:0});sections.forEach(section=>observer.observe(section));}
+ dockLinks.forEach(link=>link.addEventListener('click',()=>{dockLinks.forEach(item=>item.classList.toggle('active',item===link));}));
+})();
