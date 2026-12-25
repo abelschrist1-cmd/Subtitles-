@@ -29,6 +29,7 @@ type FileEntry = {
 type SearchPayload = {
   status?: boolean;
   error?: string;
+  match?: { season?: number; episode?: number; full_season?: boolean; confidence?: string; degraded?: boolean };
   subtitles?: FileEntry[];
   files?: Array<{ subtitles?: FileEntry[] }>;
 };
@@ -80,7 +81,7 @@ function completenessOf(name: string, entry: FileEntry): NonNullable<SubtitleCan
 function score(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : undefined;
 }
-function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest): SubtitleCandidate[] {
+function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest, match?: SearchPayload["match"]): SubtitleCandidate[] {
   const unpacked = entry.unpack_files?.length ? entry.unpack_files : [entry];
   return unpacked.slice(0, MAX_RESULTS).flatMap((file, fileIndex) => {
     const filename = file.file_name ?? file.name ?? entry.file_name ?? entry.name ?? entry.release_name;
@@ -89,25 +90,31 @@ function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest):
     if (!url || !format) return [];
     const releaseName = file.release_name ?? entry.release_name ?? filename;
     const fan = fansubEvidence(releaseName ?? "");
-    const episodeMatch = typeof input.episode === "number" && typeof file.episode === "number"
-      ? input.episode === file.episode
+    const explicitOrigin = (file.origin ?? entry.origin ?? "").toLowerCase();
+    const origin = explicitOrigin.includes("official") ? "official" : explicitOrigin.includes("fan") || explicitOrigin.includes("fansub") ? "fan-made" : fan.origin;
+    const originEvidence = origin === "official" ? "Provider metadata marks this subtitle as official"
+      : origin === "fan-made" && explicitOrigin ? "Provider metadata marks this subtitle as fan-made" : fan.evidence;
+    const candidateEpisode = file.episode ?? entry.episode ?? match?.episode;
+    const candidateSeason = file.season ?? entry.season ?? match?.season;
+    const episodeMatch = typeof input.episode === "number" && typeof candidateEpisode === "number"
+      ? input.episode === candidateEpisode
       : undefined;
-    const seasonMatch = typeof input.season === "number" && typeof file.season === "number"
-      ? input.season === file.season
+    const seasonMatch = typeof input.season === "number" && typeof candidateSeason === "number"
+      ? input.season === candidateSeason
       : undefined;
     return [{
       provider: "subdl",
       providerId: file.file_n_id ?? file.n_id ?? entry.n_id ?? `${index}:${fileIndex}`,
       language: normalizeLanguage(file.language ?? file.lang ?? entry.language ?? entry.lang, input.language),
       format,
-      origin: fan.origin,
-      originEvidence: fan.evidence,
+      origin,
+      originEvidence,
       releaseName,
       releaseGroup: fan.group,
       filenameMatch: score(file.match_score ?? entry.match_score),
       episodeMatch: episodeMatch === false || seasonMatch === false ? false : episodeMatch === true && seasonMatch !== false ? true : undefined,
       completeness: completenessOf(filename ?? "", { ...entry, ...file }),
-      providerReliability: 0.84,
+      providerReliability: match?.degraded ? 0.68 : match?.confidence === "high" ? 0.9 : 0.84,
       downloadUrl: url,
     }];
   });
@@ -154,6 +161,6 @@ export class SubDLProvider implements SubtitleProvider {
       ...(payload.subtitles ?? []),
       ...(payload.files ?? []).flatMap(file => file.subtitles ?? []),
     ];
-    return entries.flatMap((entry, index) => candidateFrom(entry, index, input)).slice(0, MAX_RESULTS);
+    return entries.flatMap((entry, index) => candidateFrom(entry, index, input, payload.match)).slice(0, MAX_RESULTS);
   }
 }
