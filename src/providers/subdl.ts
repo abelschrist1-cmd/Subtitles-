@@ -85,7 +85,7 @@ function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest):
   return unpacked.slice(0, MAX_RESULTS).flatMap((file, fileIndex) => {
     const filename = file.file_name ?? file.name ?? entry.file_name ?? entry.name ?? entry.release_name;
     const url = safeDownloadUrl(file.url ?? entry.url);
-    const format = formatOf(filename, file.url, entry.file_name, entry.name);
+    const format = formatOf(filename, file.format, entry.format, file.url, entry.file_name, entry.name);
     if (!url || !format) return [];
     const releaseName = file.release_name ?? entry.release_name ?? filename;
     const fan = fansubEvidence(releaseName ?? "");
