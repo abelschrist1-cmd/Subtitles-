@@ -18,6 +18,14 @@ describe("anime title intelligence", () => {
     expect(parsed.releaseGroup).toBe("SubsPlease");
   });
 
+  it("understands compact season notation and bracketed absolute episode numbers", () => {
+    const season = parseAnimeRelease("[Group] Anime Name S02 - 03 [1080p].mkv");
+    expect(season.season).toBe(2);
+    expect(season.episode).toBe(3);
+    const absolute = parseAnimeRelease("[Group] Anime Name [12] [1080p].mkv");
+    expect(absolute.absoluteEpisode).toBe(12);
+  });
+
   it("extracts absolute episode numbers and release group", () => {
     const parsed = parseAnimeRelease("[Erai-raws] Naruto Shippuden - 143 [1080p].mkv");
     expect(parsed.absoluteEpisode).toBe(143);
