@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { registerAddonRoutes } from "../src/routes/addon.js";
 import { ProviderRegistry } from "../src/providers/registry.js";
+import type { SubtitleRequest } from "../src/domain/subtitle.js";
 
 describe("Nuvio subtitle addon compatibility", () => {
   let app: ReturnType<typeof Fastify> | undefined;
@@ -9,7 +10,7 @@ describe("Nuvio subtitle addon compatibility", () => {
 
   it("parses Nuvio's episode ID and path-encoded stream metadata, then returns a labeled format URL", async () => {
     app = Fastify();
-    const search = vi.fn(async () => [{
+    const search = vi.fn(async (_input: SubtitleRequest) => [{
       provider: "subdl", providerId: "file-06", language: "eng" as const,
       format: "ass" as const, completeness: "full-dubtitle" as const,
       origin: "fan-made" as const, releaseGroup: "SubsPlease",
@@ -39,7 +40,7 @@ describe("Nuvio subtitle addon compatibility", () => {
 
   it("recognizes Nuvio anime-prefixed episode IDs as anime requests", async () => {
     app = Fastify();
-    const search = vi.fn(async (input: { videoId: string; season?: number; episode?: number; isAnime?: boolean }) => {
+    const search = vi.fn(async (input: SubtitleRequest) => {
       expect(input).toMatchObject({ videoId: "anilist:123", season: 2, episode: 4, isAnime: true });
       return [];
     });
