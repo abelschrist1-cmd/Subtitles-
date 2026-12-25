@@ -151,16 +151,39 @@ export class SubDLProvider implements SubtitleProvider {
       else return [];
     }
 
-    const response = await fetch(endpoint, init);
-    if (response.status === 401 || response.status === 403 || response.status === 404) return [];
-    if (response.status === 429) throw new Error("SubDL rate limit reached");
-    if (!response.ok) throw new Error(`SubDL v2 search failed: HTTP ${response.status}`);
-    const payload = await response.json() as SearchPayload;
-    if (payload.status === false) throw new Error(payload.error ?? "SubDL rejected the search");
-    const entries = [
-      ...(payload.subtitles ?? []),
-      ...(payload.files ?? []).flatMap(file => file.subtitles ?? []),
-    ];
-    return entries.flatMap((entry, index) => candidateFrom(entry, index, input, payload.match)).slice(0, MAX_RESULTS);
+    const fetchPayload = async (url: URL): Promise<SearchPayload | null> => {
+      const response = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (response.status === 401 || response.status === 403 || response.status === 404) return null;
+      if (response.status === 429) throw new Error("SubDL rate limit reached");
+      if (!response.ok) throw new Error(`SubDL v2 search failed: HTTP ${response.status}`);
+      const payload = await response.json() as SearchPayload;
+      if (payload.status === false) throw new Error(payload.error ?? "SubDL rejected the search");
+      return payload;
+    };
+    const toCandidates = (payload: SearchPayload | null): SubtitleCandidate[] => {
+      if (!payload) return [];
+      const entries = [
+        ...(payload.subtitles ?? []),
+        ...(payload.files ?? []).flatMap(file => file.subtitles ?? []),
+      ];
+      return entries.flatMap((entry, index) => candidateFrom(entry, index, input, payload.match));
+    };
+
+    const payload = await fetchPayload(endpoint);
+    const exactResults = toCandidates(payload);
+    if (exactResults.length || !input.filename?.trim()) return exactResults.slice(0, MAX_RESULTS);
+
+    // Exact release search is preferred. If it has no usable file, broaden once
+    // to the title/IMDb catalogue rather than silently returning an empty row.
+    const fallback = new URL(`${API}/subtitles/search`);
+    fallback.searchParams.set("languages", languageParam(input.language));
+    fallback.searchParams.set("unpack", "1");
+    fallback.searchParams.set("type", input.type === "movie" ? "movie" : "tv");
+    if (input.season !== undefined) fallback.searchParams.set("season", String(input.season));
+    if (input.episode !== undefined) fallback.searchParams.set("episode", String(input.episode));
+    if (/^tt\\d+$/i.test(input.videoId)) fallback.searchParams.set("imdb_id", input.videoId);
+    else if (input.title && input.title.trim().length >= 2) fallback.searchParams.set("film_name", input.title.slice(0, 160));
+    else return [];
+    return toCandidates(await fetchPayload(fallback)).slice(0, MAX_RESULTS);
   }
 }
