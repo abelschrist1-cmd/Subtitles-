@@ -79,7 +79,7 @@ export class OpenSubtitlesProvider implements SubtitleProvider {
 
     // Search results contain file IDs, not playable subtitle URLs. Resolve a
     // small bounded set through the official download endpoint before returning.
-    return (await Promise.all(entries.map(async entry: OpenSubtitlesEntry): Promise<SubtitleCandidate | null> => {
+    return (await Promise.all(entries.map(async (entry: OpenSubtitlesEntry): Promise<SubtitleCandidate | null> => {
       const attrs = entry.attributes;
       const file = attrs?.files?.[0];
       const format = extension(file?.file_name);
