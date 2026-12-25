@@ -195,6 +195,9 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
 
   app.get<{ Params: SubtitleRouteParams }>("/subtitles/:type/:videoId.json", handleSubtitles);
   app.get<{ Params: SubtitleRouteParams }>("/subtitles/:type/:videoId/:extra.json", handleSubtitles);
+  // Nuvio may append a raw metadata path segment containing an encoded release filename.
+  // A wildcard route handles that path shape without depending on Fastify suffix parsing.
+  app.get<{ Params: SubtitleRouteParams }>("/subtitles/:type/:videoId/*", handleSubtitles);
 
   // The format suffix is intentional: Nuvio's player infers ASS/SRT/VTT parsing
   // from the URL before it downloads the redirected provider file.
