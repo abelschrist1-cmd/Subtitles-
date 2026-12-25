@@ -154,13 +154,20 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
       isAnime: /^(kitsu|mal|anilist):/i.test(episodeIdentity.videoId) || Boolean(extractFansubGroup(filename ?? "")),
     };
 
-    if (type === "series" && animeResolver && filename) {
+    // Resolve both movies and series. Nuvio commonly supplies IMDb IDs for
+    // anime films, so the ID alone cannot identify anime; use the supplied
+    // display title or parsed source filename before selecting providers.
+    const animeLookupTitle = resolvedTitle ?? filename;
+    if (animeResolver && animeLookupTitle) {
       try {
         const resolved = await withDeadline(animeResolver.resolve({
-          title: resolvedTitle ?? filename, filename, season, episode, absoluteEpisode,
+          title: animeLookupTitle, filename, season, episode, absoluteEpisode,
+          kind: type === "movie" ? "movie" : "unknown",
         }), "anime metadata");
-        if (resolved) subtitleRequest.isAnime = true;
-        if (resolved?.episodeResolution && !resolved.episodeResolution.matched && resolved.episodeResolution.numbering !== "unknown") {
+        if (resolved && (type !== "movie" || resolved.anime.format === "MOVIE")) {
+          subtitleRequest.isAnime = true;
+        }
+        if (type === "series" && resolved?.episodeResolution && !resolved.episodeResolution.matched && resolved.episodeResolution.numbering !== "unknown") {
           return reply.send({ subtitles: [], diagnostics: { animeMatched: true, episodeMatch: false, reason: resolved.episodeResolution.reason } });
         }
       } catch (error) {
