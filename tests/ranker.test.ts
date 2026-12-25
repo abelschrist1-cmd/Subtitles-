@@ -57,4 +57,12 @@ describe("subtitle ranking", () => {
     expect(ranked).toHaveLength(2);
     expect(ranked[0].provider).toBe("subdl");
   });
+  it("does not promote machine-translated files as verified anime dubtitles", () => {
+    const candidates: SubtitleCandidate[] = [
+      { provider: "subdl", providerId: "machine", language: "eng", format: "ass", completeness: "full-dubtitle", machineTranslated: true, hashMatch: true },
+      { provider: "subdl", providerId: "human", language: "eng", format: "srt", completeness: "dialogue", episodeMatch: true },
+    ];
+    expect(rankCandidates(candidates, { ...request, isAnime: true })[0].providerId).toBe("human");
+  });
+
 });
