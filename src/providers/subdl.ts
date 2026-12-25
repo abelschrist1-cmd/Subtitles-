@@ -1,5 +1,6 @@
 import type { SubtitleCandidate, SubtitleFormat, SubtitleRequest } from "../domain/subtitle.js";
 import type { SubtitleProvider } from "./types.js";
+import { classifyDubtitle, extractFansubGroup } from "../intelligence/dubtitle.js";
 import type { ProviderCredentials } from "./credentials.js";
 
 const API = "https://api.subdl.com/api/v2";
@@ -24,6 +25,10 @@ type FileEntry = {
   origin?: string;
   uploader?: string;
   author?: string;
+  comment?: string;
+  tags?: string[];
+  production_type?: number;
+  releases?: string[];
   unpack_files?: FileEntry[];
 };
 type SearchPayload = {
@@ -31,7 +36,7 @@ type SearchPayload = {
   error?: string;
   match?: { season?: number; episode?: number; full_season?: boolean; confidence?: string; degraded?: boolean };
   subtitles?: FileEntry[];
-  files?: Array<{ subtitles?: FileEntry[] }>;
+  files?: Array<{ file_name?: string; match?: SearchPayload["match"]; alternates?: FileEntry[]; subtitles?: FileEntry[] }>;
 };
 
 function normalizeLanguage(value: string | undefined, fallback: string): string {
@@ -81,27 +86,32 @@ function completenessOf(name: string, entry: FileEntry): NonNullable<SubtitleCan
 function score(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : undefined;
 }
-function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest, match?: SearchPayload["match"]): SubtitleCandidate[] {
+function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest, match?: SearchPayload["match"], parentFileName?: string): SubtitleCandidate[] {
   const unpacked = entry.unpack_files?.length ? entry.unpack_files : [entry];
   return unpacked.slice(0, MAX_RESULTS).flatMap((file, fileIndex) => {
-    const filename = file.file_name ?? file.name ?? entry.file_name ?? entry.name ?? entry.release_name;
+    const filename = file.file_name ?? file.name ?? entry.file_name ?? entry.name ?? entry.release_name ?? parentFileName;
     const url = safeDownloadUrl(file.url ?? entry.url);
     const format = formatOf(filename, file.format, entry.format, file.url, entry.file_name, entry.name);
     if (!url || !format) return [];
     const releaseName = file.release_name ?? entry.release_name ?? filename;
-    const fan = fansubEvidence(releaseName ?? "");
+    const signals = classifyDubtitle({
+      names: [filename, releaseName, entry.name, entry.release_name, file.name, file.release_name],
+      tags: [...(entry.tags ?? []), ...(file.tags ?? [])],
+      comments: [entry.comment, file.comment],
+      hearingImpaired: file.hi === true || entry.hi === true,
+      productionType: file.production_type ?? entry.production_type,
+    });
+    const group = extractFansubGroup(releaseName ?? "");
     const explicitOrigin = (file.origin ?? entry.origin ?? "").toLowerCase();
-    const origin = explicitOrigin.includes("official") ? "official" : explicitOrigin.includes("fan") || explicitOrigin.includes("fansub") ? "fan-made" : fan.origin;
+    const origin = explicitOrigin.includes("official") ? "official" : explicitOrigin.includes("fan") || explicitOrigin.includes("fansub") ? "fan-made" : group ? "fan-made" : undefined;
     const originEvidence = origin === "official" ? "Provider metadata marks this subtitle as official"
-      : origin === "fan-made" && explicitOrigin ? "Provider metadata marks this subtitle as fan-made" : fan.evidence;
+      : origin === "fan-made" && explicitOrigin ? "Provider metadata marks this subtitle as fan-made"
+      : group ? `Recognized fansub release group: ${group}` : undefined;
     const candidateEpisode = file.episode ?? entry.episode ?? match?.episode;
     const candidateSeason = file.season ?? entry.season ?? match?.season;
-    const episodeMatch = typeof input.episode === "number" && typeof candidateEpisode === "number"
-      ? input.episode === candidateEpisode
-      : undefined;
-    const seasonMatch = typeof input.season === "number" && typeof candidateSeason === "number"
-      ? input.season === candidateSeason
-      : undefined;
+    const episodeMatch = typeof input.episode === "number" && typeof candidateEpisode === "number" ? input.episode === candidateEpisode : undefined;
+    const seasonMatch = typeof input.season === "number" && typeof candidateSeason === "number" ? input.season === candidateSeason : undefined;
+    const matchConfidence = match?.confidence === "high" ? 0.94 : match?.confidence === "medium" ? 0.76 : match?.confidence === "low" ? 0.48 : undefined;
     return [{
       provider: "subdl",
       providerId: file.file_n_id ?? file.n_id ?? entry.n_id ?? `${index}:${fileIndex}`,
@@ -109,12 +119,16 @@ function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest, 
       format,
       origin,
       originEvidence,
+      dubtitleEvidence: signals.evidence,
+      machineGenerated: signals.machineGenerated,
+      machineTranslated: signals.machineTranslated,
       releaseName,
-      releaseGroup: fan.group,
+      releaseGroup: group,
       filenameMatch: score(file.match_score ?? entry.match_score),
+      releaseMatch: matchConfidence,
       episodeMatch: episodeMatch === false || seasonMatch === false ? false : episodeMatch === true ? true : undefined,
-      completeness: completenessOf(filename ?? "", { ...entry, ...file }),
-      providerReliability: match?.degraded ? 0.68 : match?.confidence === "high" ? 0.9 : 0.84,
+      completeness: signals.completeness,
+      providerReliability: match?.degraded ? 0.68 : match?.confidence === "high" ? 0.92 : 0.84,
       downloadUrl: url,
     }];
   });
@@ -160,11 +174,12 @@ export class SubDLProvider implements SubtitleProvider {
     };
     const toCandidates = (payload: SearchPayload | null): SubtitleCandidate[] => {
       if (!payload) return [];
-      const entries = [
-        ...(payload.subtitles ?? []),
-        ...(payload.files ?? []).flatMap(file => file.subtitles ?? []),
-      ];
-      return entries.flatMap((entry, index) => candidateFrom(entry, index, input, payload.match));
+      const direct = (payload.subtitles ?? []).flatMap((entry, index) => candidateFrom(entry, index, input, payload.match));
+      const batched = (payload.files ?? []).flatMap((file, fileIndex) =>
+        [...(file.subtitles ?? []), ...(file.alternates ?? [])]
+          .flatMap((entry, index) => candidateFrom(entry, index + fileIndex * MAX_RESULTS, input, file.match ?? payload.match, file.file_name))
+      );
+      return [...direct, ...batched];
     };
 
     const payload = await fetchPayload(endpoint);
