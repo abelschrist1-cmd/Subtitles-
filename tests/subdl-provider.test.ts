@@ -54,9 +54,11 @@ describe("SubDLProvider v2", () => {
   });
 
   it("rejects untrusted download hosts and avoids requests without a per-installation key", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      subtitles: [{ file_name: "Bad.srt", url: "https://evil.example/steal.srt", lang: "english" }]
-    }), { status: 200 }));
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        subtitles: [{ file_name: "Bad.srt", url: "https://evil.example/steal.srt", lang: "english" }]
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const provider = new SubDLProvider();
     const empty = await provider.search({ type: "movie", videoId: "tt1", language: "eng", filename: "Movie.mkv" }, {});
