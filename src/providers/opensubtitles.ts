@@ -3,7 +3,7 @@ import type { SubtitleProvider } from "./types.js";
 import type { ProviderCredentials } from "./credentials.js";
 
 const API = "https://api.opensubtitles.com/api/v1";
-const USER_AGENT = "SmartSubtitlesEngine v0.5.0";
+const USER_AGENT = "SmartSubtitlesEngine v0.6.0";
 const MAX_DOWNLOAD_LINKS_PER_SEARCH = 5;
 
 function extension(name?: string): "ass" | "srt" | "vtt" | undefined {
