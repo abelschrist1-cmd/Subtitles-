@@ -1,13 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-labelledby="title">
-  <title id="title">Subtitle+ symbol</title>
-  <defs>
-    <linearGradient id="ribbon" x1="20" y1="18" x2="105" y2="112" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#E9D9FF"/>
-      <stop offset=".34" stop-color="#B994FF"/>
-      <stop offset=".7" stop-color="#8B5CF6"/>
-      <stop offset="1" stop-color="#6335C8"/>
-    </linearGradient>
-  </defs>
-  <path d="M99 28.5C87.5 17.4 69.9 12.8 53.1 16.3 34.8 20.1 22 32.8 22 47.8c0 15.8 13.2 23 34.2 28.6l14.2 3.8c13.1 3.5 19.2 7.3 19.2 14.2 0 8.3-9.2 14.2-22.1 14.2-15 0-28.2-6.1-38.2-17.5L15 108.4c12.5 13.2 31.6 20.7 53 20.7 27.1 0 45-13.9 45-34.4 0-17.1-11.7-26.1-35.8-32.5l-14.4-3.8C49.2 55.1 44 52.4 44 46.5c0-6.5 6.7-11 16.5-11 10.1 0 19.4 3.7 27.3 10.7L99 28.5Z" fill="url(#ribbon)" transform="translate(0 -5) scale(1 1.04)"/>
-  <path d="M31 91.8c10 11.4 23.2 17.5 38.2 17.5 12.9 0 22.1-5.9 22.1-14.2" stroke="#F5EDFF" stroke-opacity=".34" stroke-width="2.2" stroke-linecap="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" fill="none" role="img" aria-labelledby="t"><title id="t">Subtitle+ symbol</title><defs><linearGradient id="s" x1="75" y1="250" x2="380" y2="250" gradientUnits="userSpaceOnUse"><stop stop-color="#4167E8"/><stop offset=".48" stop-color="#786BEA"/><stop offset="1" stop-color="#9B79E4"/></linearGradient><linearGradient id="fold" x1="145" y1="70" x2="290" y2="250" gradientUnits="userSpaceOnUse"><stop stop-color="#284BD1" stop-opacity=".38"/><stop offset="1" stop-color="#8065E8" stop-opacity="0"/></linearGradient></defs><path d="M 271 1 L 240 1 L 217 9 L 167 48 L 161 47 L 156 56 L 149 55 L 141 67 L 97 97 L 101 99 L 88 108 L 90 115 L 81 129 L 80 125 L 76 143 L 76 212 L 77 208 L 99 263 L 102 260 L 120 284 L 153 299 L 148 301 L 228 312 L 210 330 L 209 325 L 201 329 L 209 330 L 200 336 L 198 332 L 192 344 L 183 345 L 171 360 L 169 355 L 161 361 L 168 360 L 135 385 L 130 401 L 128 397 L 124 449 L 141 476 L 136 479 L 141 476 L 145 487 L 147 482 L 176 498 L 223 495 L 249 473 L 253 476 L 254 469 L 261 471 L 263 467 L 257 467 L 276 452 L 283 455 L 280 449 L 295 443 L 293 439 L 300 439 L 314 423 L 319 425 L 355 385 L 358 388 L 374 352 L 377 290 L 358 235 L 357 240 L 319 198 L 266 179 L 222 179 L 247 166 L 247 159 L 266 151 L 263 148 L 277 137 L 282 140 L 278 136 L 303 119 L 321 87 L 322 55 L 316 34 L 291 9 Z" fill="url(#s)"/><path d="M167 48 97 97Q73 116 76 171q0 71 77 119 35 20 75 22-83-9-112-70-34-72 7-132 24-37 44-62Z" fill="url(#fold)" opacity=".8"/></svg>
