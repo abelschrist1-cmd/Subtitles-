@@ -28,7 +28,7 @@ describe("Nuvio subtitle addon compatibility", () => {
     expect(search).toHaveBeenCalledOnce();
     expect(search.mock.calls[0][0]).toMatchObject({
       videoId: "tt1234567", season: 1, episode: 6,
-      videoHash: "0123456789abcdef", videoSize: 12345,
+      videoHash: "0123456789abcdef", videoSize: 12345, isAnime: true,
       filename: "[SubsPlease] Anime S01E06.mkv"
     });
     const payload = response.json();
