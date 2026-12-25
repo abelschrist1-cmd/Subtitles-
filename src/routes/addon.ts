@@ -44,7 +44,7 @@ async function withDeadline<T>(promise: Promise<T>, providerId: string): Promise
 
 export async function registerAddonRoutes(app: FastifyInstance, registry: ProviderRegistry, animeResolver?: AnimeResolver): Promise<void> {
   app.get("/manifest.json", async (_request, reply) => reply.send({
-    id: addonId, version: "0.5.0", name: addonName,
+    id: addonId, version: "0.6.0", name: addonName,
     description: "Anime-first subtitle discovery powered by Smart Subtitles",
     resources: ["subtitles"], types: ["movie", "series"],
     idPrefixes: ["tt", "kitsu", "mal", "anilist"], catalogs: [],
