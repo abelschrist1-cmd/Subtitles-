@@ -102,14 +102,23 @@ export class OpenSubtitlesProvider implements SubtitleProvider {
       const download = await downloadResponse.json() as DownloadResponse;
       if (!download.link || !/^https:\/\//i.test(download.link)) return null;
 
+      const releaseName = attrs.release ?? file.file_name;
+      const signals = classifyDubtitle({ names: [releaseName] });
+      const releaseGroup = extractFansubGroup(releaseName ?? "");
       return {
         provider: this.id,
         providerId: String(file.file_id),
         language: normalizeLanguage(attrs.language, input.language),
         format,
-        releaseName: attrs.release ?? file.file_name,
+        releaseName,
+        releaseGroup,
+        origin: releaseGroup ? "fan-made" : undefined,
+        originEvidence: releaseGroup ? `Recognized fansub release group: ${releaseGroup}` : undefined,
+        dubtitleEvidence: signals.evidence,
+        machineGenerated: signals.machineGenerated,
+        machineTranslated: signals.machineTranslated,
+        completeness: signals.completeness,
         hashMatch: attrs.moviehash_match === true,
-        completeness: "unknown",
         providerReliability: 0.8,
         downloadUrl: download.link,
       };
