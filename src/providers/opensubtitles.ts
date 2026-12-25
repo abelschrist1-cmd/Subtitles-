@@ -50,13 +50,16 @@ export class OpenSubtitlesProvider implements SubtitleProvider {
 
     const params: Record<string, string> = { languages: languageCode(input.language) };
     if (input.videoHash) params.moviehash = input.videoHash.toLowerCase();
-    if (input.filename) params.query = input.filename.replace(/\.[^.]+$/, "").replace(/[._]/g, " ").toLowerCase();
+    if (input.videoSize) params.moviebytesize = String(input.videoSize);
+    if (/^tt\\d+$/i.test(input.videoId)) params.imdb_id = input.videoId;
+    const searchText = input.filename?.replace(/\\.[^.]+$/, "").replace(/[._]/g, " ") || input.title;
+    if (searchText?.trim()) params.query = searchText.trim().slice(0, 180);
     if (input.type === "series") {
-      const match = input.filename?.match(/s(\d{1,2})e(\d{1,3})/i);
-      if (match) {
-        params.season_number = String(Number(match[1]));
-        params.episode_number = String(Number(match[2]));
-      }
+      const match = input.filename?.match(/s(\\d{1,2})[ ._-]*e(\\d{1,3})|(?:^|\\D)(\\d{1,2})x(\\d{1,3})(?:\\D|$)/i);
+      if (input.season !== undefined) params.season_number = String(input.season);
+      else if (match) params.season_number = String(Number(match[1] ?? match[3]));
+      if (input.episode !== undefined) params.episode_number = String(input.episode);
+      else if (match) params.episode_number = String(Number(match[2] ?? match[4]));
     }
 
     const query = new URLSearchParams(Object.entries(params).sort(([a], [b]) => a.localeCompare(b)));
