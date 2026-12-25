@@ -106,14 +106,17 @@ describe("SubDLProvider v2", () => {
   });
 
   it("does not treat an episode number without a season as a verified season match", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    const ambiguousPayload = () => new Response(JSON.stringify({
       status: true,
       match: { confidence: "high", episode: 6 },
       subtitles: [{ n_id: "ambiguous", tags: ["full dubtitles"], unpack_files: [{
         file_n_id: "ambiguous-file", name: "Anime Episode 06.ass",
         url: "https://dl.subdl.com/subtitle/ambiguous.ass", language: "en", format: "ass"
       }]}]
-    }), { status: 200 }));
+    }), { status: 200 });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(ambiguousPayload())
+      .mockResolvedValueOnce(ambiguousPayload());
     vi.stubGlobal("fetch", fetchMock);
 
     const results = await new SubDLProvider().search({
