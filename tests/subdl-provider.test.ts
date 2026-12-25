@@ -65,4 +65,37 @@ describe("SubDLProvider v2", () => {
     const results = await provider.search({ type: "movie", videoId: "tt1", language: "eng", filename: "Movie.mkv" }, { subdlApiKey: "key" });
     expect(results).toEqual([]);
   });
+  it("falls back to title/IMDb search when exact filename search has no usable files", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: true,
+        subtitles: [{
+          n_id: "fallback-sub",
+          unpack_files: [{
+            file_n_id: "fallback-file",
+            name: "Anime Episode 06.ass",
+            url: "https://dl.subdl.com/subtitle/fallback.ass",
+            language: "en",
+            format: "ass",
+            season: 1,
+            episode: 6
+          }]
+        }]
+      }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const results = await new SubDLProvider().search({
+      type: "series", videoId: "tt1234567", title: "Anime Title",
+      filename: "[Group] Anime Title S01E06.mkv", language: "eng", season: 1, episode: 6
+    }, { subdlApiKey: "test-key" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/files/search?");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("/subtitles/search?");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("imdb_id=tt1234567");
+    expect(results).toHaveLength(1);
+    expect(results[0].providerId).toBe("fallback-file");
+  });
+
 });
