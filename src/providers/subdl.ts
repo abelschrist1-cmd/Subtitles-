@@ -1,6 +1,7 @@
 import type { SubtitleCandidate, SubtitleFormat, SubtitleRequest } from "../domain/subtitle.js";
 import type { SubtitleProvider } from "./types.js";
 import { classifyDubtitle, extractFansubGroup } from "../intelligence/dubtitle.js";
+import { parseAnimeRelease } from "../anime/release-parser.js";
 import type { ProviderCredentials } from "./credentials.js";
 
 const API = "https://api.subdl.com/api/v2";
@@ -72,6 +73,16 @@ function safeDownloadUrl(value: string | undefined): string | undefined {
 function score(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : undefined;
 }
+function episodeNumber(value: unknown): number | undefined {
+  const parsed = typeof value === "number" ? value
+    : typeof value === "string" && /^\d{1,4}$/.test(value) ? Number(value) : undefined;
+  return parsed !== undefined && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+function seasonNumber(value: unknown): number | undefined {
+  const parsed = typeof value === "number" ? value
+    : typeof value === "string" && /^\d{1,2}$/.test(value) ? Number(value) : undefined;
+  return parsed !== undefined && Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
+}
 function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest, match?: SearchPayload["match"], parentFileName?: string): SubtitleCandidate[] {
   const unpacked = entry.unpack_files?.length ? entry.unpack_files : [entry];
   return unpacked.slice(0, MAX_RESULTS).flatMap((file, fileIndex) => {
@@ -93,10 +104,24 @@ function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest, 
     const originEvidence = origin === "official" ? "Provider metadata marks this subtitle as official"
       : origin === "fan-made" && explicitOrigin ? "Provider metadata marks this subtitle as fan-made"
       : group ? `Recognized fansub release group: ${group}` : undefined;
-    const candidateEpisode = file.episode ?? entry.episode ?? match?.episode;
-    const candidateSeason = file.season ?? entry.season ?? match?.season;
-    const episodeMatch = typeof input.episode === "number" && typeof candidateEpisode === "number" ? input.episode === candidateEpisode : undefined;
-    const seasonMatch = typeof input.season === "number" && typeof candidateSeason === "number" ? input.season === candidateSeason : undefined;
+    const parsedRelease = parseAnimeRelease(releaseName ?? filename ?? "");
+    const candidateEpisode = episodeNumber(file.episode ?? entry.episode ?? match?.episode) ?? parsedRelease.episode;
+    const candidateSeason = seasonNumber(file.season ?? entry.season ?? match?.season) ?? parsedRelease.season;
+    const candidateAbsolute = parsedRelease.absoluteEpisode;
+    // Season + episode is a compound identity. Matching only "episode 6"
+    // is not enough to accept S02E06 when the request is S01E06.
+    let episodeMatch: boolean | undefined;
+    if (input.type === "series" && input.season !== undefined && input.episode !== undefined) {
+      if (candidateSeason !== undefined && candidateEpisode !== undefined) {
+        episodeMatch = input.season === candidateSeason && input.episode === candidateEpisode;
+      } else if (input.absoluteEpisode !== undefined && candidateAbsolute !== undefined) {
+        episodeMatch = input.absoluteEpisode === candidateAbsolute;
+      }
+    } else if (input.type === "series" && input.absoluteEpisode !== undefined && candidateAbsolute !== undefined) {
+      episodeMatch = input.absoluteEpisode === candidateAbsolute;
+    } else if (input.type === "series" && input.episode !== undefined && candidateEpisode !== undefined) {
+      episodeMatch = input.episode === candidateEpisode;
+    }
     const matchConfidence = match?.confidence === "high" ? 0.94 : match?.confidence === "medium" ? 0.76 : match?.confidence === "low" ? 0.48 : undefined;
     return [{
       provider: "subdl",
@@ -112,7 +137,7 @@ function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest, 
       releaseGroup: group,
       filenameMatch: score(file.match_score ?? entry.match_score),
       releaseMatch: matchConfidence,
-      episodeMatch: episodeMatch === false || seasonMatch === false ? false : episodeMatch === true ? true : undefined,
+      episodeMatch,
       completeness: signals.completeness,
       providerReliability: match?.degraded ? 0.68 : match?.confidence === "high" ? 0.92 : 0.84,
       downloadUrl: url,
@@ -170,7 +195,15 @@ export class SubDLProvider implements SubtitleProvider {
 
     const payload = await fetchPayload(endpoint);
     const exactResults = toCandidates(payload);
-    const hasVerifiedDubtitle = exactResults.some(candidate => candidate.completeness === "full-dubtitle" && !candidate.machineGenerated && !candidate.machineTranslated && candidate.episodeMatch !== false && (candidate.filenameMatch === undefined || candidate.filenameMatch >= 0.65));
+    const isVerifiedFullDubtitle = (candidate: SubtitleCandidate): boolean =>
+      candidate.completeness === "full-dubtitle" &&
+      !candidate.machineGenerated && !candidate.machineTranslated &&
+      candidate.episodeMatch !== false &&
+      // For episodic anime, a full dubtitle is not "verified" until its exact
+      // season/episode identity is confirmed by provider metadata or release name.
+      (input.type !== "series" || input.season === undefined || input.episode === undefined || candidate.episodeMatch === true) &&
+      (candidate.filenameMatch === undefined || candidate.filenameMatch >= 0.65);
+    const hasVerifiedDubtitle = exactResults.some(isVerifiedFullDubtitle);
     // Anime requests broaden from the stable media ID to canonical and alternate
     // titles unless a credible human full-dubtitle is already available.
     const shouldSearchMetadata = input.isAnime === true
@@ -193,21 +226,16 @@ export class SubDLProvider implements SubtitleProvider {
 
     const titles = input.isAnime
       ? [...new Set([input.title, ...(input.animeAliases ?? [])].filter((value): value is string => Boolean(value?.trim())))]
+          .slice(0, 3)
       : [];
     const searches = input.isAnime
-      ? titles.map(title => buildMetadataSearch(title)).filter((url): url is URL => Boolean(url))
+      ? (titles.length ? titles.map(title => buildMetadataSearch(title)) : [buildMetadataSearch()])
+          .filter((url): url is URL => Boolean(url))
       : [buildMetadataSearch()].filter((url): url is URL => Boolean(url));
-    const fallbackResults: SubtitleCandidate[] = [];
-    for (const search of searches) {
-      const found = toCandidates(await fetchPayload(search));
-      fallbackResults.push(...found);
-      const hasDubtitle = [...exactResults, ...fallbackResults].some(candidate =>
-        candidate.completeness === "full-dubtitle" && !candidate.machineGenerated &&
-        !candidate.machineTranslated && candidate.episodeMatch !== false &&
-        (candidate.filenameMatch === undefined || candidate.filenameMatch >= 0.65)
-      );
-      if (hasDubtitle) break;
-    }
+    // Keep alias discovery bounded and parallel. Sequential 6.5s provider calls
+    // can exceed the addon's request deadline before episode alternatives are tried.
+    const fallbackPayloads = await Promise.all(searches.map(search => fetchPayload(search)));
+    const fallbackResults = fallbackPayloads.flatMap(toCandidates);
 
     const combined = [...exactResults, ...fallbackResults];
     const unique = new Map<string, SubtitleCandidate>();

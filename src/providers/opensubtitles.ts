@@ -2,6 +2,7 @@ import type { SubtitleCandidate, SubtitleRequest } from "../domain/subtitle.js";
 import type { SubtitleProvider } from "./types.js";
 import type { ProviderCredentials } from "./credentials.js";
 import { classifyDubtitle, extractFansubGroup } from "../intelligence/dubtitle.js";
+import { parseAnimeRelease } from "../anime/release-parser.js";
 
 const API = "https://api.opensubtitles.com/api/v1";
 const USER_AGENT = "SmartSubtitlesEngine v1.0.0";
@@ -22,6 +23,16 @@ function normalizeLanguage(value: string | undefined, fallback: string): string 
   const normalized = (value ?? fallback).trim().toLowerCase();
   return normalized === "en" || normalized === "english" ? "eng" : normalized;
 }
+function episodeNumber(value: unknown): number | undefined {
+  const parsed = typeof value === "number" ? value
+    : typeof value === "string" && /^\d{1,4}$/.test(value) ? Number(value) : undefined;
+  return parsed !== undefined && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+function seasonNumber(value: unknown): number | undefined {
+  const parsed = typeof value === "number" ? value
+    : typeof value === "string" && /^\d{1,2}$/.test(value) ? Number(value) : undefined;
+  return parsed !== undefined && Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
+}
 
 interface OpenSubtitlesFile {
   file_id?: number;
@@ -32,6 +43,9 @@ interface OpenSubtitlesEntry {
     language?: string;
     release?: string;
     moviehash_match?: boolean;
+    season_number?: number;
+    episode_number?: number;
+    feature_details?: { season_number?: number; episode_number?: number };
     files?: OpenSubtitlesFile[];
   };
 }
@@ -53,7 +67,10 @@ export class OpenSubtitlesProvider implements SubtitleProvider {
     if (input.videoHash) params.moviehash = input.videoHash.toLowerCase();
     if (input.videoSize) params.moviebytesize = String(input.videoSize);
     if (/^tt\d+$/i.test(input.videoId)) params.imdb_id = input.videoId;
-    const searchText = input.filename?.replace(/\.[^.]+$/, "").replace(/[._]/g, " ") || input.title;
+    // Prefer the canonical AniList title over a source filename that may be
+    // an alternate release spelling or contain misleading episode tokens.
+    const parsedRequestRelease = input.filename ? parseAnimeRelease(input.filename) : undefined;
+    const searchText = input.title || parsedRequestRelease?.title || input.filename?.replace(/\.[^.]+$/, "").replace(/[._]/g, " ");
     if (searchText?.trim()) params.query = searchText.trim().slice(0, 180);
     if (input.type === "series") {
       const match = input.filename?.match(/s(\d{1,2})[ ._-]*e(\d{1,3})|(?:^|\D)(\d{1,2})x(\d{1,3})(?:\D|$)/i);
@@ -103,6 +120,18 @@ export class OpenSubtitlesProvider implements SubtitleProvider {
       if (!download.link || !/^https:\/\//i.test(download.link)) return null;
 
       const releaseName = attrs.release ?? file.file_name;
+      const parsedCandidate = releaseName ? parseAnimeRelease(releaseName) : undefined;
+      const candidateSeason = seasonNumber(attrs.feature_details?.season_number ?? attrs.season_number) ?? parsedCandidate?.season;
+      const candidateEpisode = episodeNumber(attrs.feature_details?.episode_number ?? attrs.episode_number) ?? parsedCandidate?.episode;
+      let episodeMatch: boolean | undefined;
+      if (input.type === "series" && input.season !== undefined && input.episode !== undefined &&
+          candidateSeason !== undefined && candidateEpisode !== undefined) {
+        episodeMatch = input.season === candidateSeason && input.episode === candidateEpisode;
+      } else if (input.type === "series" && input.absoluteEpisode !== undefined && parsedCandidate?.absoluteEpisode !== undefined) {
+        episodeMatch = input.absoluteEpisode === parsedCandidate.absoluteEpisode;
+      } else if (input.type === "series" && input.episode !== undefined && input.season === undefined && candidateEpisode !== undefined) {
+        episodeMatch = input.episode === candidateEpisode;
+      }
       const signals = classifyDubtitle({ names: [releaseName] });
       const releaseGroup = extractFansubGroup(releaseName ?? "");
       return {
@@ -119,6 +148,7 @@ export class OpenSubtitlesProvider implements SubtitleProvider {
         machineTranslated: signals.machineTranslated,
         completeness: signals.completeness,
         hashMatch: attrs.moviehash_match === true,
+        episodeMatch,
         providerReliability: 0.8,
         downloadUrl: download.link,
       };

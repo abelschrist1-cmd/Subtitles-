@@ -80,7 +80,57 @@ describe("SubDLProvider v2", () => {
     expect(results.map(result => result.providerId)).toContain("native-file");
   });
 
-  it("rejects untrusted download hosts and avoids requests without a per-installation key", async () => {
+
+  it("rejects a same-number episode from the wrong season", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: true,
+        match: { confidence: "high", season: 2, episode: 6 },
+        subtitles: [{ n_id: "wrong-season", tags: ["full dubtitles"], unpack_files: [{
+          file_n_id: "wrong-season-file", name: "Anime.S02E06.DUBTITLES.ass",
+          url: "https://dl.subdl.com/subtitle/wrong-season.ass", language: "en", format: "ass",
+          season: 2, episode: 6
+        }]}]
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const results = await new SubDLProvider().search({
+      type: "series", videoId: "tt1234567", title: "Anime",
+      filename: "Anime.S01E06.1080p.WEB.mkv", language: "eng",
+      season: 1, episode: 6, isAnime: true
+    }, { subdlApiKey: "test-key" });
+
+    expect(results[0]?.episodeMatch).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not treat an episode number without a season as a verified season match", async () => {
+    const ambiguousPayload = () => new Response(JSON.stringify({
+      status: true,
+      match: { confidence: "high", episode: 6 },
+      subtitles: [{ n_id: "ambiguous", tags: ["full dubtitles"], unpack_files: [{
+        file_n_id: "ambiguous-file", name: "Anime Episode 06.ass",
+        url: "https://dl.subdl.com/subtitle/ambiguous.ass", language: "en", format: "ass"
+      }]}]
+    }), { status: 200 });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(ambiguousPayload())
+      .mockResolvedValueOnce(ambiguousPayload());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const results = await new SubDLProvider().search({
+      type: "series", videoId: "tt1234567", title: "Anime",
+      filename: "Anime.S02E06.1080p.WEB.mkv", language: "eng",
+      season: 2, episode: 6, isAnime: true
+    }, { subdlApiKey: "test-key" });
+
+    expect(results[0]?.episodeMatch).toBeUndefined();
+    // An ambiguous full-dubtitle cannot terminate discovery as a verified hit.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+    it("rejects untrusted download hosts and avoids requests without a per-installation key", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({
         subtitles: [{ file_name: "Bad.srt", url: "https://evil.example/steal.srt", lang: "english" }]

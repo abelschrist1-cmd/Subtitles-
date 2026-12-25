@@ -204,7 +204,23 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
     }
 
     const ranked = rankCandidates(candidates, subtitleRequest);
-    const subtitles: SubtitleResponseItem[] = ranked
+    const requiresExactEpisode = subtitleRequest.isAnime === true &&
+      subtitleRequest.type === "series" &&
+      subtitleRequest.season !== undefined &&
+      subtitleRequest.episode !== undefined;
+    // Do not hand Nuvio an anime subtitle merely because the series title
+    // matches. When Nuvio gives us S/E, the provider result must prove that
+    // exact episode through structured metadata or an explicit SxxEyy release.
+    const episodeVerified = ranked.filter(item => !requiresExactEpisode || item.episodeMatch === true);
+    if (requiresExactEpisode && episodeVerified.length !== ranked.length) {
+      app.log.info({
+        animeId: subtitleRequest.animeId,
+        season: subtitleRequest.season,
+        episode: subtitleRequest.episode,
+        rejectedUnverified: ranked.length - episodeVerified.length,
+      }, "Filtered anime subtitles without exact episode confirmation");
+    }
+    const subtitles: SubtitleResponseItem[] = episodeVerified
       .filter(item => item.downloadUrl && allowedDownloadUrl(item.downloadUrl))
       .map(item => ({
         id: `${item.provider}:${item.providerId}`,
