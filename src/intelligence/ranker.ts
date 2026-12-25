@@ -78,7 +78,7 @@ function labelFor(candidate: SubtitleCandidate): string {
     : candidate.completeness === "dialogue" ? "Dialogue"
     : "Subtitle";
   const source = candidate.origin === "fan-made" ? "Fan-made"
-    : candidate.origin === "official" ? "Official" : "Community";
+    : candidate.origin === "official" ? "Official" : "Source unverified";
   const format = candidate.format.toUpperCase();
   const machineTranslated = candidate.machineTranslated ? " · Machine translated" : "";
   return `${language} · ${kind} · ${source} · ${format}${machineTranslated}`;
