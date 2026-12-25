@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { rankCandidates } from "../src/intelligence/ranker.js";
+import { canonicalLanguage, rankCandidates } from "../src/intelligence/ranker.js";
 import type { SubtitleRequest, SubtitleCandidate } from "../src/domain/subtitle.js";
+
 const request: SubtitleRequest = { type: "series", videoId: "tt123", language: "eng" };
+
 describe("subtitle ranking", () => {
   it("ranks a hash-matched full dubtitle above a generic dialogue subtitle", () => {
     const candidates: SubtitleCandidate[] = [
@@ -10,11 +12,29 @@ describe("subtitle ranking", () => {
     ];
     expect(rankCandidates(candidates, request)[0].providerId).toBe("1");
   });
-  it("rejects wrong-language and wrong-episode candidates", () => {
+
+  it("normalizes ISO aliases and regional language tags", () => {
+    expect(canonicalLanguage("en-US")).toBe("eng");
+    expect(canonicalLanguage("ro")).toBe("ron");
+    expect(rankCandidates([{ provider: "a", providerId: "1", language: "en", format: "ass" }], request)).toHaveLength(1);
+  });
+
+  it("rejects wrong-language and explicitly wrong-episode candidates", () => {
     const candidates: SubtitleCandidate[] = [
       { provider: "a", providerId: "1", language: "ron", format: "srt" },
       { provider: "b", providerId: "2", language: "eng", format: "ass", episodeMatch: false },
     ];
     expect(rankCandidates(candidates, request)).toHaveLength(0);
+  });
+
+  it("deduplicates the same subtitle file returned by multiple sources", () => {
+    const candidates: SubtitleCandidate[] = [
+      { provider: "subdl", providerId: "file-1", language: "eng", format: "ass", downloadUrl: "https://dl.subdl.com/files/one?token=first", providerReliability: .8 },
+      { provider: "mirror", providerId: "mirror-1", language: "en", format: "ass", downloadUrl: "https://dl.subdl.com/files/one?token=second", providerReliability: .7 },
+      { provider: "subdl", providerId: "file-2", language: "eng", format: "srt", downloadUrl: "https://dl.subdl.com/files/two" },
+    ];
+    const ranked = rankCandidates(candidates, request);
+    expect(ranked).toHaveLength(2);
+    expect(ranked[0].provider).toBe("subdl");
   });
 });
