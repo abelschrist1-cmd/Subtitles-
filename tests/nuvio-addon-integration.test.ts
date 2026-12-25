@@ -38,7 +38,36 @@ describe("Nuvio subtitle addon compatibility", () => {
     expect(payload.subtitles[0].addon).toBeUndefined();
   });
 
-  it("recognizes Nuvio anime-prefixed episode IDs as anime requests", async () => {
+
+  it("only returns anime series subtitles with exact season and episode confirmation", async () => {
+    app = Fastify();
+    const search = vi.fn(async () => [
+      {
+        provider: "subdl", providerId: "unknown-episode", language: "eng" as const,
+        format: "ass" as const, completeness: "full-dubtitle" as const,
+        episodeMatch: undefined, downloadUrl: "https://dl.subdl.com/subtitle/unknown.ass"
+      },
+      {
+        provider: "subdl", providerId: "verified-episode", language: "eng" as const,
+        format: "ass" as const, completeness: "full-dubtitle" as const,
+        episodeMatch: true, downloadUrl: "https://dl.subdl.com/subtitle/verified.ass"
+      }
+    ]);
+    const registry = new ProviderRegistry();
+    registry.register({ id: "subdl", supportsAnime: true, search });
+    await registerAddonRoutes(app, registry);
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/subtitles/series/tt1234567%3A1%3A6/videoHash=0123456789abcdef&videoSize=12345&filename=%5BSubsPlease%5D%20Anime%20S01E06.mkv.json"
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().subtitles).toHaveLength(1);
+    expect(response.json().subtitles[0].id).toBe("subdl:verified-episode");
+  });
+
+    it("recognizes Nuvio anime-prefixed episode IDs as anime requests", async () => {
     app = Fastify();
     const search = vi.fn(async (input: SubtitleRequest) => {
       expect(input).toMatchObject({ videoId: "anilist:123", season: 2, episode: 4, isAnime: true });
