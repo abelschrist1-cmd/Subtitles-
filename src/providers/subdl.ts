@@ -75,7 +75,7 @@ function score(value: unknown): number | undefined {
 }
 function episodeNumber(value: unknown): number | undefined {
   const parsed = typeof value === "number" ? value
-    : typeof value === "string" && /^\\d{1,4}$/.test(value) ? Number(value) : undefined;
+    : typeof value === "string" && /^\d{1,4}$/.test(value) ? Number(value) : undefined;
   return parsed !== undefined && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest, match?: SearchPayload["match"], parentFileName?: string): SubtitleCandidate[] {
