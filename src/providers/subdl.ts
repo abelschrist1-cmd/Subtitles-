@@ -170,7 +170,7 @@ export class SubDLProvider implements SubtitleProvider {
 
     const payload = await fetchPayload(endpoint);
     const exactResults = toCandidates(payload);
-    const hasVerifiedDubtitle = exactResults.some(candidate => candidate.completeness === "full-dubtitle" && candidate.episodeMatch !== false && (candidate.filenameMatch === undefined || candidate.filenameMatch >= 0.65));
+    const hasVerifiedDubtitle = exactResults.some(candidate => candidate.completeness === "full-dubtitle" && !candidate.machineGenerated && !candidate.machineTranslated && candidate.episodeMatch !== false && (candidate.filenameMatch === undefined || candidate.filenameMatch >= 0.65));
     // Anime searches broaden when the exact release only returns dialogue or signs-only tracks.
     if (!input.filename?.trim() || (exactResults.length > 0 && (!input.isAnime || hasVerifiedDubtitle))) {
       return exactResults.slice(0, MAX_RESULTS);
