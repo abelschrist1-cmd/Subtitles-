@@ -4,8 +4,8 @@ import { ProviderRegistry } from "../providers/registry.js";
 import { rankCandidates } from "../intelligence/ranker.js";
 import type { AnimeResolver } from "../anime/resolver.js";
 
-const addonId = "community.smart-subtitle-plus";
-const addonName = "Smart Subtitle+";
+const addonId = "community.subtitles-plus";
+const addonName = "Subtitles+";
 
 function normalizeLanguage(value: string): string {
   const normalized = value.trim().toLowerCase();
@@ -15,8 +15,8 @@ function normalizeLanguage(value: string): string {
 
 export async function registerAddonRoutes(app: FastifyInstance, registry: ProviderRegistry, animeResolver?: AnimeResolver): Promise<void> {
   app.get("/manifest.json", async (_request, reply) => reply.send({
-    id: addonId, version: "0.3.0", name: addonName,
-    description: "Anime-first intelligent subtitle discovery",
+    id: addonId, version: "0.4.0", name: addonName,
+    description: "Anime-first subtitle discovery powered by Smart Subtitles",
     resources: ["subtitles"], types: ["movie", "series"],
     idPrefixes: ["tt", "kitsu", "mal", "anilist"], catalogs: [],
     behaviorHints: { configurable: true, configurationRequired: false },
