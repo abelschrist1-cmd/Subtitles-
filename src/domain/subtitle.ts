@@ -1,17 +1,34 @@
 export type MediaType = "movie" | "series";
 export interface SubtitleRequest {
-  type: MediaType; videoId: string; filename?: string; videoHash?: string; videoSize?: number; language: string;
+  type: MediaType;
+  videoId: string;
+  filename?: string;
+  videoHash?: string;
+  videoSize?: number;
+  language: string;
+  title?: string;
+  season?: number;
+  episode?: number;
+  absoluteEpisode?: number;
 }
 export type SubtitleFormat = "ass" | "srt" | "vtt";
 export type SubtitleOrigin = "official" | "fan-made" | "unknown";
-
 export interface SubtitleCandidate {
-  provider: string; providerId: string; language: string; format: SubtitleFormat;
-  origin?: SubtitleOrigin; originEvidence?: string; attachments?: string[];
-  releaseName?: string; releaseGroup?: string; hashMatch?: boolean; filenameMatch?: number;
+  provider: string;
+  providerId: string;
+  language: string;
+  format: SubtitleFormat;
+  origin?: SubtitleOrigin;
+  originEvidence?: string;
+  attachments?: string[];
+  releaseName?: string;
+  releaseGroup?: string;
+  hashMatch?: boolean;
+  filenameMatch?: number;
   episodeMatch?: boolean;
   completeness?: "full-dubtitle" | "signs-songs" | "dialogue" | "sdh" | "forced" | "unknown";
-  providerReliability?: number; downloadUrl?: string;
+  providerReliability?: number;
+  downloadUrl?: string;
 }
 export interface RankedSubtitle extends SubtitleCandidate { score: number; label: string; }
 export interface SubtitleResponseItem { id: string; url: string; lang: string; addon?: string; }
