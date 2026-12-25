@@ -56,7 +56,7 @@ function parseExtraSegment(segment?: string): Record<string, string> {
 }
 
 function parseNuvioEpisodeId(type: string, rawId: string): { videoId: string; season?: number; episode?: number } {
-  const decoded = safeDecode(rawId);
+  const decoded = rawId;
   if (type !== "series") return { videoId: decoded };
   const imdb = decoded.match(/^(tt\d+):(\d{1,3}):(\d{1,4})$/i);
   if (imdb) return { videoId: imdb[1], season: Number(imdb[2]), episode: Number(imdb[3]) };
@@ -121,7 +121,7 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
 
     // Nuvio encodes videoHash, videoSize and filename in an extra PATH segment,
     // not in the query string. Support both that contract and normal query params.
-    const pathExtras = parseExtraSegment(request.params.extra);
+    const rawPath = request.raw.url?.split("?")[0] ?? "";\n    const rawExtra = rawPath.match(/^\\/subtitles\\/[^/]+\\/[^/]+\\/(.+)\\.json$/)?.[1];\n    const pathExtras = parseExtraSegment(rawExtra);
     const query = { ...pathExtras, ...(request.query as Record<string, string | undefined>) };
     const episodeIdentity = parseNuvioEpisodeId(type, request.params.videoId);
     let videoSize: number | undefined, season: number | undefined, episode: number | undefined, absoluteEpisode: number | undefined;
