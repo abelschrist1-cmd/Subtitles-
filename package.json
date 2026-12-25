@@ -1,6 +1,6 @@
 {
-  "name": "smart-subtitle-plus",
-  "version": "0.3.0",
+  "name": "subtitles-plus",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
