@@ -1,0 +1,68 @@
+import type { AnimeIdentity, AnimeFormat } from "./types.js";
+import { uniqueTitleVariants } from "./title-normalizer.js";
+
+interface AniListMedia {
+  id: number;
+  idMal?: number | null;
+  format?: string | null;
+  episodes?: number | null;
+  seasonYear?: number | null;
+  title?: { romaji?: string | null; english?: string | null; native?: string | null };
+  synonyms?: string[];
+}
+interface AniListResponse { data?: { Page?: { media?: AniListMedia[] } }; errors?: Array<{ message?: string }> }
+
+const FORMAT_MAP: Record<string, AnimeFormat> = {
+  TV: "TV", TV_SHORT: "TV_SHORT", MOVIE: "MOVIE", OVA: "OVA", ONA: "ONA", SPECIAL: "SPECIAL",
+};
+
+export class AniListAdapter {
+  private readonly cache = new Map<string, { expiresAt: number; value: AnimeIdentity[] }>();
+  constructor(private readonly endpoint = "https://graphql.anilist.co", private readonly ttlMs = 6 * 60 * 60 * 1000) {}
+
+  async search(title: string): Promise<AnimeIdentity[]> {
+    const key = title.trim().toLocaleLowerCase("en");
+    const cached = this.cache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+    const query = `query ($search: String) {
+      Page(page: 1, perPage: 10) {
+        media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
+          id idMal format episodes seasonYear
+          title { romaji english native }
+          synonyms
+        }
+      }
+    }`;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6500);
+    try {
+      const response = await fetch(this.endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json", "accept": "application/json" },
+        body: JSON.stringify({ query, variables: { search: title } }),
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error(`AniList returned HTTP ${response.status}`);
+      const payload = await response.json() as AniListResponse;
+      if (payload.errors?.length) throw new Error(payload.errors[0]?.message ?? "AniList GraphQL error");
+      const media = payload.data?.Page?.media ?? [];
+      const results = media.map((item): AnimeIdentity => ({
+        canonicalTitle: item.title?.english || item.title?.romaji || item.title?.native || title,
+        aliases: uniqueTitleVariants([
+          item.title?.english ?? undefined, item.title?.romaji ?? undefined,
+          item.title?.native ?? undefined, ...(item.synonyms ?? []),
+        ]),
+        anilistId: item.id,
+        malId: item.idMal ?? undefined,
+        format: FORMAT_MAP[item.format ?? ""] ?? "UNKNOWN",
+        episodeCount: item.episodes ?? undefined,
+        seasonYear: item.seasonYear ?? undefined,
+      }));
+      this.cache.set(key, { value: results, expiresAt: Date.now() + this.ttlMs });
+      return results;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+}
