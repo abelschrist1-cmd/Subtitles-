@@ -15,7 +15,7 @@ function normalizeLanguage(value: string): string {
 
 export async function registerAddonRoutes(app: FastifyInstance, registry: ProviderRegistry, animeResolver?: AnimeResolver): Promise<void> {
   app.get("/manifest.json", async (_request, reply) => reply.send({
-    id: addonId, version: "0.2.0", name: addonName,
+    id: addonId, version: "0.3.0", name: addonName,
     description: "Anime-first intelligent subtitle discovery",
     resources: ["subtitles"], types: ["movie", "series"],
     idPrefixes: ["tt", "kitsu", "mal", "anilist"], catalogs: [],
