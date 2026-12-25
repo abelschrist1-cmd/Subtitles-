@@ -24,7 +24,7 @@ await app.register(fastifyStatic, {
   root: path.join(process.cwd(), "public"),
   prefix: "/",
 });
-app.get("/healthz", async () => ({ status: "ok", service: "smart-subtitles-engine", product: "Subtitle+", addon: "Subtitles+", version: "0.6.0" }));
+app.get("/healthz", async () => ({ status: "ok", service: "smart-subtitles-engine", product: "Subtitle+", addon: "Subtitles+", version: "1.0.0" }));
 
 // Diagnostics are intentionally development-only; resolving arbitrary titles
 // can generate external metadata traffic and should not be exposed publicly.
