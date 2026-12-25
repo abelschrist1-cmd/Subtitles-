@@ -28,6 +28,11 @@ function episodeNumber(value: unknown): number | undefined {
     : typeof value === "string" && /^\d{1,4}$/.test(value) ? Number(value) : undefined;
   return parsed !== undefined && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
+function seasonNumber(value: unknown): number | undefined {
+  const parsed = typeof value === "number" ? value
+    : typeof value === "string" && /^\d{1,2}$/.test(value) ? Number(value) : undefined;
+  return parsed !== undefined && Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
+}
 
 interface OpenSubtitlesFile {
   file_id?: number;
@@ -116,7 +121,7 @@ export class OpenSubtitlesProvider implements SubtitleProvider {
 
       const releaseName = attrs.release ?? file.file_name;
       const parsedCandidate = releaseName ? parseAnimeRelease(releaseName) : undefined;
-      const candidateSeason = episodeNumber(attrs.feature_details?.season_number ?? attrs.season_number) ?? parsedCandidate?.season;
+      const candidateSeason = seasonNumber(attrs.feature_details?.season_number ?? attrs.season_number) ?? parsedCandidate?.season;
       const candidateEpisode = episodeNumber(attrs.feature_details?.episode_number ?? attrs.episode_number) ?? parsedCandidate?.episode;
       let episodeMatch: boolean | undefined;
       if (input.type === "series" && input.season !== undefined && input.episode !== undefined &&
