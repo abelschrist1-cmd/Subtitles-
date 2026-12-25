@@ -69,20 +69,6 @@ function safeDownloadUrl(value: string | undefined): string | undefined {
     return undefined;
   }
 }
-function fansubEvidence(name: string): { group?: string; origin?: "fan-made"; evidence?: string } {
-  const known = name.match(/\[\s*(SubsPlease|Erai[- ]?raws|EMBER|Judas|Commie|HorribleSubs|Anime Time|GJM|DameDesuYo|Vivid|CoalGirls|FFF|UTW|Kaleido[- ]? subs|LostYears)\s*\]/i);
-  if (!known) return {};
-  return { group: known[1], origin: "fan-made", evidence: `Recognized fansub release group: ${known[1]}` };
-}
-function completenessOf(name: string, entry: FileEntry): NonNullable<SubtitleCandidate["completeness"]> {
-  const value = `${name} ${entry.name ?? ""} ${entry.release_name ?? ""}`.toLowerCase();
-  if (/dubtitles?|full[ ._-]?(dialogue|subs|subtitles)|dialogue[ ._-]*\+[ ._-]*(signs|songs)/i.test(value)) return "full-dubtitle";
-  if (/signs?[ ._-]*(and|&|\+)[ ._-]*songs?|s\s*&\s*s|songs?[ ._-]*only/i.test(value)) return "signs-songs";
-  if (/\b(sdh|hi|hearing[ ._-]*impaired)\b/i.test(value) || entry.hi === true) return "sdh";
-  if (/\bforced\b/i.test(value)) return "forced";
-  if (/\bdialogue\b/i.test(value)) return "dialogue";
-  return "unknown";
-}
 function score(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : undefined;
 }
