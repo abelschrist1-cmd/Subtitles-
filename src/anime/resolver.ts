@@ -30,6 +30,9 @@ export class AnimeResolver {
     for (const result of settled) {
       if (result.status !== "fulfilled") continue;
       for (const anime of result.value) {
+        // A movie request must resolve to an anime movie, not a same-name TV
+        // series. This keeps anime-first provider routing precise.
+        if (input.kind === "movie" && anime.format !== "MOVIE") continue;
         const id = anime.anilistId ? `anilist:${anime.anilistId}` : anime.malId ? `mal:${anime.malId}` : anime.canonicalTitle;
         const idMatch = (input.anilistId !== undefined && anime.anilistId === input.anilistId)
           || (input.malId !== undefined && anime.malId === input.malId);
