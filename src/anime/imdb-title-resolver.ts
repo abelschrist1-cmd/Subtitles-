@@ -27,7 +27,7 @@ interface CinemetaPayload {
 
 function positiveInteger(value: unknown): number | undefined {
   const number = typeof value === "number" ? value
-    : typeof value === "string" && /^\\d{1,4}$/.test(value) ? Number(value) : undefined;
+    : typeof value === "string" && /^\d{1,4}$/.test(value) ? Number(value) : undefined;
   return number !== undefined && Number.isInteger(number) && number > 0 ? number : undefined;
 }
 
@@ -81,7 +81,7 @@ export class ImdbTitleResolver {
   ) {}
 
   async resolve(type: "movie" | "series", imdbId: string): Promise<ImdbMetadataTitle | null> {
-    if (!/^tt\\d{5,12}$/i.test(imdbId)) return null;
+    if (!/^tt\d{5,12}$/i.test(imdbId)) return null;
     const key = `${type}:${imdbId.toLowerCase()}`;
     const cached = this.cache.get(key);
     if (cached && cached.expiresAt > Date.now()) return cached.value;
