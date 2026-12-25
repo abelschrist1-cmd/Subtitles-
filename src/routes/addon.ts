@@ -7,6 +7,12 @@ import type { AnimeResolver } from "../anime/resolver.js";
 const addonId = "community.smart-subtitle-plus";
 const addonName = "Smart Subtitle+";
 
+function normalizeLanguage(value: string): string {
+  const normalized = value.trim().toLowerCase();
+  if (!normalized || normalized === "en" || normalized === "english") return "eng";
+  return normalized;
+}
+
 export async function registerAddonRoutes(app: FastifyInstance, registry: ProviderRegistry, animeResolver?: AnimeResolver): Promise<void> {
   app.get("/manifest.json", async (_request, reply) => reply.send({
     id: addonId, version: "0.2.0", name: addonName,
@@ -36,7 +42,7 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
       filename: query.filename,
       videoHash: query.videoHash,
       videoSize,
-      language: (query.language ?? process.env.DEFAULT_LANGUAGE ?? "eng").toLowerCase(),
+      language: normalizeLanguage(query.language ?? process.env.DEFAULT_LANGUAGE ?? "eng"),
     };
 
     // Anime identity enrichment is deliberately non-fatal: subtitle providers
