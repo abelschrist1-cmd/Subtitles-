@@ -10,6 +10,8 @@ export interface SubtitleRequest {
   /** Canonical AniList title and alternate titles resolved from the media ID. */
   animeAliases?: string[];
   animeId?: number;
+  /** Verified season-to-absolute episode mapping derived from series metadata. */
+  episodeMap?: Array<{ absolute: number; season: number; episode: number }>;
   season?: number;
   episode?: number;
   absoluteEpisode?: number;
