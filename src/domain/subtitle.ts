@@ -25,6 +25,8 @@ export interface SubtitleCandidate {
   releaseGroup?: string;
   hashMatch?: boolean;
   filenameMatch?: number;
+  /** Provider-reported release compatibility, normalized to 0..1. */
+  releaseMatch?: number;
   episodeMatch?: boolean;
   completeness?: "full-dubtitle" | "signs-songs" | "dialogue" | "sdh" | "forced" | "unknown";
   providerReliability?: number;
