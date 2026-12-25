@@ -210,9 +210,14 @@ export class SubDLProvider implements SubtitleProvider {
     const hasVerifiedDubtitle = exactResults.some(isVerifiedFullDubtitle);
     // Anime requests broaden from the stable media ID to canonical and alternate
     // titles unless a credible human full-dubtitle is already available.
+    // P2P sources frequently omit filename/hash hints. In that case the first
+    // IMDb-ID lookup can legitimately return no rows even though SubDL has
+    // subtitles indexed under the display title. Always try that title before
+    // declaring the search empty; this also recovers filename searches that
+    // produce no exact-release candidates.
     const shouldSearchMetadata = input.isAnime === true
       ? !hasVerifiedDubtitle
-      : Boolean(input.filename?.trim()) && exactResults.length === 0;
+      : exactResults.length === 0 && Boolean(input.title?.trim());
     if (!shouldSearchMetadata) return exactResults.slice(0, MAX_RESULTS);
 
     const buildMetadataSearch = (title?: string): URL | undefined => {
@@ -235,7 +240,7 @@ export class SubDLProvider implements SubtitleProvider {
     const searches = input.isAnime
       ? (titles.length ? titles.map(title => buildMetadataSearch(title)) : [buildMetadataSearch()])
           .filter((url): url is URL => Boolean(url))
-      : [buildMetadataSearch()].filter((url): url is URL => Boolean(url));
+      : [buildMetadataSearch(input.title)].filter((url): url is URL => Boolean(url));
     // Keep alias discovery bounded and parallel. Sequential 6.5s provider calls
     // can exceed the addon's request deadline before episode alternatives are tried.
     const fallbackPayloads = await Promise.all(searches.map(search => fetchPayload(search)));

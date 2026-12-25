@@ -46,13 +46,47 @@ describe("SubDLProvider v2", () => {
   });
 
   it("uses the documented title/IMDb search when no filename is available", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 }));
+    const emptyResponse = () => new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 });
+    const fetchMock = vi.fn().mockResolvedValueOnce(emptyResponse()).mockResolvedValueOnce(emptyResponse());
     vi.stubGlobal("fetch", fetchMock);
     await new SubDLProvider().search({ type: "movie", videoId: "tt0133093", title: "The Matrix", language: "eng" }, { subdlApiKey: "key" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(String(fetchMock.mock.calls[0][0])).toContain("/api/v2/subtitles/search?");
     expect(String(fetchMock.mock.calls[0][0])).toContain("imdb_id=tt0133093");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("film_name=The+Matrix");
   });
 
+
+
+  it("falls back from an empty P2P IMDb lookup to the resolved display title", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: true,
+        match: { confidence: "high", season: 2, episode: 3 },
+        subtitles: [{ n_id: "p2p-title-hit", unpack_files: [{
+          file_n_id: "p2p-title-file",
+          name: "Naruto Shippuuden 027.ass",
+          release_name: "[Fansub] Naruto Shippuuden 027",
+          url: "https://dl.subdl.com/subtitle/p2p-title.ass",
+          language: "en", format: "ass", season: 2, episode: 3
+        }]}]
+      }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const results = await new SubDLProvider().search({
+      type: "series", videoId: "tt0988824", title: "Naruto Shippuden",
+      language: "eng", season: 2, episode: 3
+      // Deliberately no filename, hash or size: typical metadata-poor P2P path.
+    }, { subdlApiKey: "test-key" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("imdb_id=tt0988824");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("film_name=Naruto+Shippuden");
+    expect(results).toHaveLength(1);
+    expect(results[0].providerId).toBe("p2p-title-file");
+    expect(results[0].episodeMatch).toBe(true);
+  });
 
   it("uses IMDb ID first, then searches canonical anime title and native aliases", async () => {
     const fetchMock = vi.fn()
@@ -195,7 +229,7 @@ describe("SubDLProvider v2", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(String(fetchMock.mock.calls[0][0])).toContain("/files/search?");
     expect(String(fetchMock.mock.calls[1][0])).toContain("/subtitles/search?");
-    expect(String(fetchMock.mock.calls[1][0])).toContain("imdb_id=tt1234567");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("film_name=Anime+Title");
     expect(results).toHaveLength(1);
     expect(results[0].providerId).toBe("fallback-file");
   });
