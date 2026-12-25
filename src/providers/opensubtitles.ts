@@ -25,7 +25,7 @@ function normalizeLanguage(value: string | undefined, fallback: string): string 
 }
 function episodeNumber(value: unknown): number | undefined {
   const parsed = typeof value === "number" ? value
-    : typeof value === "string" && /^\\d{1,4}$/.test(value) ? Number(value) : undefined;
+    : typeof value === "string" && /^\d{1,4}$/.test(value) ? Number(value) : undefined;
   return parsed !== undefined && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
 }
 
