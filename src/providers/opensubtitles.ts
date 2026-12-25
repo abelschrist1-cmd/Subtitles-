@@ -15,6 +15,11 @@ function languageCode(value: string): string {
   return normalized;
 }
 
+function normalizeLanguage(value: string | undefined, fallback: string): string {
+  const normalized = (value ?? fallback).toLowerCase();
+  return normalized === "en" || normalized === "english" ? "eng" : normalized;
+}
+
 export class OpenSubtitlesProvider implements SubtitleProvider {
   readonly id = "opensubtitles";
   readonly supportsAnime = true;
@@ -65,7 +70,7 @@ export class OpenSubtitlesProvider implements SubtitleProvider {
       return [{
         provider: this.id,
         providerId: String(file.file_id),
-        language: attrs.language ?? input.language,
+        language: normalizeLanguage(attrs.language, input.language),
         format,
         releaseName: attrs.release,
         hashMatch: attrs.moviehash_match === true,
