@@ -11,7 +11,7 @@ export interface DubtitleSignals {
 export function classifyDubtitle(input: {
   names?: Array<string | undefined>;
   tags?: string[];
-  comments?: string[];
+  comments?: Array<string | undefined>;
   hearingImpaired?: boolean;
   productionType?: number;
 }): DubtitleSignals {
