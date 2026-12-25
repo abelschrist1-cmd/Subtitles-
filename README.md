@@ -1,17 +1,33 @@
 # Subtitle+
 
-Subtitle+ is the website and product brand. Subtitles+ is the installable addon for Nuvio and Stremio-compatible clients. Smart Subtitles is the anime-first matching and subtitle intelligence engine.
+**Subtitle+** is the product and website. **Subtitles+** is the installable addon for Nuvio and compatible clients. **Smart Subtitles** is the anime-first subtitle intelligence engine.
 
-## Current foundation (0.5.0)
+## Product architecture
 
-- Stremio-compatible addon manifest and subtitle endpoint.
-- AniList GraphQL metadata adapter with in-memory TTL cache.
-- Alias-aware title normalization and similarity scoring.
-- Release filename parser for SxxEyy, 1x02, Season/Episode and absolute numbering.
-- OVA, special and movie classification.
-- Explicit season-to-absolute episode maps. The resolver refuses unsafe numbering conversions.
-- Subtitle candidate ranking with language and episode rejection.
-- Render Blueprint and Docker support.
+- Anime-first release parsing and title resolution.
+- AniList identity metadata, alternate titles, romanized/native aliases and in-memory caching.
+- Season/episode and absolute-numbering reconciliation only when the mapping is supported.
+- Subtitle discovery through documented provider APIs.
+- Confidence ranking across exact release match, episode alignment, release group, subtitle completeness, format and provider reliability.
+- Responsive Subtitle+ landing page with custom S+ vector identity, motion system and separated quick setup / preferences / advanced information.
+
+## Current provider work
+
+### SubDL v2
+The adapter uses the documented v2 filename-search endpoint for exact release matching, with title/IMDb fallback when a filename is unavailable. It understands unpacked file entries, language aliases, match scores, episode metadata and direct file URLs. Download hosts are allowlisted. Recognized fansub release groups are marked as fan-made with explicit evidence; dubtitle completeness is only assigned when the returned metadata/name actually indicates it.
+
+SubDL documents a searchable Subscene legacy archive, anime-friendly subtitle coverage and release-aware matching. See [SubDL developer documentation](https://subdl.com/developers).
+
+### OpenSubtitles.com
+The adapter uses the modern REST API and resolves file IDs through the official temporary download-link endpoint. The old OpenSubtitles.org XML-RPC API is not used.
+
+## Important production boundaries
+
+Provider adapters require per-installation BYOK credentials. The current public addon intentionally passes an empty credential object until secure installation identity, authenticated settings and encrypted credential persistence are completed. Therefore provider search is not yet enabled for public users.
+
+The website never stores or transmits API keys. PGS OCR/conversion, a secure subtitle download proxy, persistent installation settings and full end-to-end provider delivery remain outstanding. Do not treat a visible provider card as a claim of live search availability.
+
+Community archive access is through documented APIs only. Unsupported archives are not scraped. Fan-made origin and dubtitle completeness are inferred only when there is explicit metadata or recognizable release evidence; otherwise the engine retains an unknown classification.
 
 ## Development
 
@@ -19,52 +35,15 @@ Subtitle+ is the website and product brand. Subtitles+ is the installable addon 
 npm install
 cp .env.example .env
 npm run dev
+npm run typecheck
+npm test
+npm run build
 ```
 
-Health: `GET /healthz`
+- Health: `GET /healthz`
+- Manifest: `GET /manifest.json`
+- Addon subtitles: `GET /subtitles/:type/:videoId.json`
 
-Manifest: `GET /manifest.json`
+## Deployment
 
-Filename parser: `GET /debug/anime/parse?filename=%5BSubsPlease%5D%20Frieren%20-%20S01E06%20%281080p%29.mkv`
-
-Anime resolver: `POST /debug/anime/resolve` with JSON such as:
-
-```json
-{
-  "title": "Frieren: Beyond Journey's End",
-  "filename": "[SubsPlease] Sousou no Frieren - 06 (1080p).mkv",
-  "absoluteEpisode": 6
-}
-```
-
-Tests: `npm test`
-
-## Important boundaries
-
-AniList supplies anime identity, aliases, format and episode-count metadata. It does not provide a universal episode-by-episode crosswalk between every season numbering scheme and absolute numbering. Smart Subtitles therefore only converts between those systems when an explicit episode map is available; it will not silently guess.
-
-No live subtitle provider is enabled yet. Provider integrations must be implemented against documented APIs and their licensing, rate limits and redistribution terms.
-
-
-## BYOK and provider work (0.5.0 foundation)
-
-- User-supplied OpenSubtitles and SubDL keys are the selected configuration model.
-- AES-256-GCM credential encryption utility added; production use requires a secret `CREDENTIAL_ENCRYPTION_KEY`.
-- OpenSubtitles REST and SubDL v2 search adapters added on the feature branch.
-- Provider adapters receive per-installation credentials and do not read global provider keys.
-- Provider documentation records current API endpoints, download behavior, rate-limit requirements, and community archive constraints.
-
-The provider adapters are registered in the runtime and the OpenSubtitles adapter resolves file IDs through the official temporary-link endpoint. The addon currently passes an empty credential object by design, so both providers return no results until authenticated per-installation settings and encrypted credential persistence are implemented. The website settings panel remains preview-only. A secure download proxy and end-to-end provider tests are still required before enabling live provider results.
-
-
-## Website
-
-The responsive Subtitle+ website is deployed separately as a free static site. The Subtitles+ addon API is a separate free Render web service. Smart Subtitles powers anime recognition, episode resolution and candidate ranking.
-
-- Landing page: `/`
-- Static assets: `/styles.css`, `/app.js`
-- Design: black, purple and violet visual system; responsive desktop/mobile layouts; scroll reveals; animated anime poster rail powered by AniList public metadata; feature, workflow, provider and settings sections.
-- The settings panel is an interactive frontend preview. Provider key submission is intentionally not enabled until authenticated per-installation storage and the secure settings API are implemented. The preview does not save or transmit API keys.
-- CI runs TypeScript typechecking, the production build and Vitest tests. The current hardened branch passed all three; the dependency install reported zero known vulnerabilities.
-
-Run locally with `npm install && npm run dev`, then open `http://localhost:10000`.
+The static website and API are deployed as separate free Render services. The website is static and stays available; the free API may sleep during inactivity. No paid database is required for the current prototype.
