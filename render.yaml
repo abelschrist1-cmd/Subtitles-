@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: smart-subtitle-plus
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DEFAULT_LANGUAGE
+        value: en
+      - key: PUBLIC_BASE_URL
+        sync: false
