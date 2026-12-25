@@ -57,6 +57,7 @@ function candidateKey(candidate: SubtitleCandidate): string {
 }
 
 function animeCompletenessPriority(candidate: SubtitleCandidate): number {
+  if (candidate.machineGenerated || candidate.machineTranslated) return 1;
   switch (candidate.completeness) {
     case "full-dubtitle": return 5;
     case "signs-songs": return 4;
