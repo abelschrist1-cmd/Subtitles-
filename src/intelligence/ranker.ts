@@ -43,7 +43,7 @@ function candidateKey(candidate: SubtitleCandidate): string {
       const url = new URL(candidate.downloadUrl);
       url.hash = "";
       url.search = "";
-      return `url:${url.hostname.toLowerCase()}${url.pathname.replace(/\\/+$/, "")}`;
+      return `url:${url.hostname.toLowerCase()}${url.pathname}`;
     } catch { /* fall through to provider identity */ }
   }
   return `id:${candidate.provider.toLowerCase()}:${candidate.providerId}`;
