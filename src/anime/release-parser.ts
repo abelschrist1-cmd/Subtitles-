@@ -24,13 +24,15 @@ export function parseAnimeRelease(input: string): ParsedAnimeRelease {
   let numbering: ParsedAnimeRelease["numbering"] = "unknown";
   let confidence = 0.25;
 
-  const patterns: Array<{ regex: RegExp; numbering: "season" | "absolute"; confidence: number }> = [
-    { regex: /\bS(\d{1,2})\s*[-_. ]?\s*E(\d{1,3})(?:v(\d+))?\b/i, numbering: "season", confidence: 0.99 },
-    { regex: /\b(\d{1,2})x(\d{1,3})(?:v(\d+))?\b/i, numbering: "season", confidence: 0.98 },
-    { regex: /\bseason\s*(\d{1,2})\s*(?:episode|ep)\s*(\d{1,3})\b/i, numbering: "season", confidence: 0.98 },
+  const seasonPatterns: Array<{ regex: RegExp; confidence: number }> = [
+    { regex: /\bS(\d{1,2})\s*[-_. ]?\s*E(\d{1,3})(?:v(\d+))?\b/i, confidence: 0.99 },
+    { regex: /\b(\d{1,2})x(\d{1,3})(?:v(\d+))?\b/i, confidence: 0.98 },
+    { regex: /\bseason\s*(\d{1,2})\s*(?:episode|ep)\s*(\d{1,3})\b/i, confidence: 0.98 },
+    { regex: /\bS(\d{1,2})\s*[-_. ]+\s*(\d{1,3})\b/i, confidence: 0.91 },
+    { regex: /\bseason\s*(\d{1,2})\s*[-_. ]+\s*(\d{1,3})\b/i, confidence: 0.91 },
   ];
 
-  for (const pattern of patterns) {
+  for (const pattern of seasonPatterns) {
     const match = working.match(pattern.regex);
     if (!match) continue;
     season = Number(match[1]);
@@ -45,20 +47,21 @@ export function parseAnimeRelease(input: string): ParsedAnimeRelease {
   if (numbering === "unknown") {
     const absolutePatterns = [
       /\b(?:episode|ep)\s*[-_. ]?\s*(\d{1,3})(?:v(\d+))?\b/i,
+      /\[(\d{1,3})\]/,
       /(?:^|[\s._-])#(\d{1,3})(?:v(\d+))?(?=$|[\s._-])/i,
       /(?:^|[\s._-])(\d{2,3})(?:v(\d+))?(?=$|[\s._-])/i,
     ];
-    for (const regex of absolutePatterns) {
+    for (let index = 0; index < absolutePatterns.length; index++) {
+      const regex = absolutePatterns[index];
       const match = working.match(regex);
       if (!match) continue;
       const number = Number(match[1]);
-      // Avoid interpreting common years, resolutions and tiny tokens as episodes.
       if (number >= 1900 && number <= 2099) continue;
       if (number < 1 || number > 999) continue;
       absoluteEpisode = number;
       version = match[2] ? Number(match[2]) : undefined;
       numbering = "absolute";
-      confidence = regex === absolutePatterns[0] ? 0.96 : regex === absolutePatterns[1] ? 0.93 : 0.78;
+      confidence = index === 0 ? 0.96 : index === 1 ? 0.93 : index === 2 ? 0.93 : 0.78;
       working = working.replace(match[0], " ");
       break;
     }
