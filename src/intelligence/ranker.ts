@@ -30,7 +30,8 @@ const LANGUAGE_ALIASES: Record<string, string> = {
 
 export function canonicalLanguage(value: string): string {
   const normalized = value.trim().toLowerCase().replace(/_/g, "-");
-  return LANGUAGE_ALIASES[normalized] ?? normalized;
+  const base = normalized.split("-")[0];
+  return LANGUAGE_ALIASES[normalized] ?? LANGUAGE_ALIASES[base] ?? normalized;
 }
 
 function clamp(value: number | undefined, fallback = 0): number {
