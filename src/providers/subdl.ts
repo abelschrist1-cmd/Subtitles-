@@ -73,6 +73,11 @@ function safeDownloadUrl(value: string | undefined): string | undefined {
 function score(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : undefined;
 }
+function episodeNumber(value: unknown): number | undefined {
+  const parsed = typeof value === "number" ? value
+    : typeof value === "string" && /^\\d{1,4}$/.test(value) ? Number(value) : undefined;
+  return parsed !== undefined && Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
 function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest, match?: SearchPayload["match"], parentFileName?: string): SubtitleCandidate[] {
   const unpacked = entry.unpack_files?.length ? entry.unpack_files : [entry];
   return unpacked.slice(0, MAX_RESULTS).flatMap((file, fileIndex) => {
@@ -95,8 +100,8 @@ function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest, 
       : origin === "fan-made" && explicitOrigin ? "Provider metadata marks this subtitle as fan-made"
       : group ? `Recognized fansub release group: ${group}` : undefined;
     const parsedRelease = parseAnimeRelease(releaseName ?? filename ?? "");
-    const candidateEpisode = file.episode ?? entry.episode ?? match?.episode ?? parsedRelease.episode;
-    const candidateSeason = file.season ?? entry.season ?? match?.season ?? parsedRelease.season;
+    const candidateEpisode = episodeNumber(file.episode ?? entry.episode ?? match?.episode) ?? parsedRelease.episode;
+    const candidateSeason = episodeNumber(file.season ?? entry.season ?? match?.season) ?? parsedRelease.season;
     const candidateAbsolute = parsedRelease.absoluteEpisode;
     // Season + episode is a compound identity. Matching only "episode 6"
     // is not enough to accept S02E06 when the request is S01E06.
