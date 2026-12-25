@@ -128,9 +128,7 @@ export class SubDLProvider implements SubtitleProvider {
     const apiKey = credentials.subdlApiKey;
     if (!apiKey) return [];
     const headers = { Authorization: `Bearer ${apiKey}`, Accept: "application/json" };
-    const timeout = AbortSignal.timeout(TIMEOUT_MS);
     let endpoint: URL;
-    let init: RequestInit = { headers, signal: timeout };
 
     if (input.filename?.trim()) {
       endpoint = new URL(`${API}/files/search`);
@@ -181,7 +179,7 @@ export class SubDLProvider implements SubtitleProvider {
     fallback.searchParams.set("type", input.type === "movie" ? "movie" : "tv");
     if (input.season !== undefined) fallback.searchParams.set("season", String(input.season));
     if (input.episode !== undefined) fallback.searchParams.set("episode", String(input.episode));
-    if (/^tt\\d+$/i.test(input.videoId)) fallback.searchParams.set("imdb_id", input.videoId);
+    if (/^tt\d+$/i.test(input.videoId)) fallback.searchParams.set("imdb_id", input.videoId);
     else if (input.title && input.title.trim().length >= 2) fallback.searchParams.set("film_name", input.title.slice(0, 160));
     else return [];
     return toCandidates(await fetchPayload(fallback)).slice(0, MAX_RESULTS);
