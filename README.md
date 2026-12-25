@@ -44,3 +44,14 @@ Tests: `npm test`
 AniList supplies anime identity, aliases, format and episode-count metadata. It does not provide a universal episode-by-episode crosswalk between every season numbering scheme and absolute numbering. Smart Subtitle+ therefore only converts between those systems when an explicit episode map is available; it will not silently guess.
 
 No live subtitle provider is enabled yet. Provider integrations must be implemented against documented APIs and their licensing, rate limits and redistribution terms.
+
+
+## BYOK and provider work (0.3.0 foundation)
+
+- User-supplied OpenSubtitles and SubDL keys are the selected configuration model.
+- AES-256-GCM credential encryption utility added; production use requires a secret `CREDENTIAL_ENCRYPTION_KEY`.
+- OpenSubtitles REST and SubDL v2 search adapters added on the feature branch.
+- Provider adapters receive per-installation credentials and do not read global provider keys.
+- Provider documentation records current API endpoints, download behavior, rate-limit requirements, and community archive constraints.
+
+The credential vault and provider adapters are foundation code only: they are not yet wired into persistent per-installation configuration, the addon settings page, or the subtitle download proxy. No provider is enabled in production by this change.
