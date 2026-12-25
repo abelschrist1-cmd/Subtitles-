@@ -124,9 +124,16 @@ export class OpenSubtitlesProvider implements SubtitleProvider {
       const candidateSeason = seasonNumber(attrs.feature_details?.season_number ?? attrs.season_number) ?? parsedCandidate?.season;
       const candidateEpisode = episodeNumber(attrs.feature_details?.episode_number ?? attrs.episode_number) ?? parsedCandidate?.episode;
       let episodeMatch: boolean | undefined;
-      if (input.type === "series" && input.season !== undefined && input.episode !== undefined &&
-          candidateSeason !== undefined && candidateEpisode !== undefined) {
-        episodeMatch = input.season === candidateSeason && input.episode === candidateEpisode;
+      if (input.type === "series" && input.season !== undefined && input.episode !== undefined) {
+        if (candidateSeason !== undefined && candidateEpisode !== undefined) {
+          episodeMatch = input.season === candidateSeason && input.episode === candidateEpisode;
+        } else if (parsedCandidate?.absoluteEpisode !== undefined) {
+          const mappedEpisode = input.episodeMap?.find(item =>
+            item.season === input.season && item.episode === input.episode
+          )?.absolute;
+          if (mappedEpisode !== undefined) episodeMatch = mappedEpisode === parsedCandidate.absoluteEpisode;
+          else if (input.absoluteEpisode !== undefined) episodeMatch = input.absoluteEpisode === parsedCandidate.absoluteEpisode;
+        }
       } else if (input.type === "series" && input.absoluteEpisode !== undefined && parsedCandidate?.absoluteEpisode !== undefined) {
         episodeMatch = input.absoluteEpisode === parsedCandidate.absoluteEpisode;
       } else if (input.type === "series" && input.episode !== undefined && input.season === undefined && candidateEpisode !== undefined) {

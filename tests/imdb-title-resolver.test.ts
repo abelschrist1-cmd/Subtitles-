@@ -26,7 +26,41 @@ describe("ImdbTitleResolver", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects malformed IDs without making a network request", async () => {
+
+  it("builds absolute numbering only from a contiguous Cinemeta season list", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      meta: {
+        name: "Example Anime",
+        videos: [
+          { season: 1, episode: 1 }, { season: 1, episode: 2 }, { season: 1, episode: 3 },
+          { season: 2, episode: 1 }, { season: 2, episode: 2 }
+        ]
+      }
+    }), { status: 200 }));
+    const resolver = new ImdbTitleResolver("https://metadata.test/meta", 60_000, fetcher);
+    const result = await resolver.resolve("series", "tt1234567");
+    expect(result?.episodeMap).toEqual([
+      { absolute: 1, season: 1, episode: 1 },
+      { absolute: 2, season: 1, episode: 2 },
+      { absolute: 3, season: 1, episode: 3 },
+      { absolute: 4, season: 2, episode: 1 },
+      { absolute: 5, season: 2, episode: 2 }
+    ]);
+  });
+
+  it("does not invent absolute numbering when Cinemeta seasons have gaps", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      meta: { name: "Example Anime", videos: [
+        { season: 1, episode: 1 }, { season: 1, episode: 2 },
+        { season: 2, episode: 1 }, { season: 2, episode: 3 }
+      ]}
+    }), { status: 200 }));
+    const resolver = new ImdbTitleResolver("https://metadata.test/meta", 60_000, fetcher);
+    const result = await resolver.resolve("series", "tt1234567");
+    expect(result?.episodeMap).toBeUndefined();
+  });
+
+    it("rejects malformed IDs without making a network request", async () => {
     const fetcher = vi.fn<typeof fetch>();
     const resolver = new ImdbTitleResolver("https://metadata.test/meta", 60_000, fetcher);
     await expect(resolver.resolve("movie", "Naruto")).resolves.toBeNull();

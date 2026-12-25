@@ -130,6 +130,29 @@ describe("SubDLProvider v2", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  
+  it("maps absolute fansub episode numbers to the requested Nuvio season episode", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: true,
+      subtitles: [{ n_id: "absolute-pack", tags: ["full dubtitles"], unpack_files: [{
+        file_n_id: "absolute-file", name: "Anime - 027 [DUBTITLES].ass",
+        url: "https://dl.subdl.com/subtitle/absolute.ass", language: "en", format: "ass"
+      }]}]
+    }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const results = await new SubDLProvider().search({
+      type: "series", videoId: "tt1234567", title: "Anime",
+      filename: "Anime.S02E03.mkv", language: "eng",
+      season: 2, episode: 3, isAnime: true,
+      episodeMap: [{ season: 2, episode: 3, absolute: 27 }]
+    }, { subdlApiKey: "test-key" });
+
+    expect(results).toHaveLength(1);
+    expect(results[0].episodeMatch).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
     it("rejects untrusted download hosts and avoids requests without a per-installation key", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({
