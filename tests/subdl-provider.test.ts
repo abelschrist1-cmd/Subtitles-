@@ -1,0 +1,68 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SubDLProvider } from "../src/providers/subdl.js";
+
+describe("SubDLProvider v2", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("uses filename-scoped v2 search and normalizes community fan dubtitle results", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: true,
+      match: { confidence: "high", season: 1, episode: 6 },
+      subtitles: [{
+        n_id: "sub-1",
+        release_name: "[SubsPlease] Sousou no Frieren - 06 (1080p) [DUBTITLES]",
+        match_score: 0.96,
+        unpack_files: [{
+          file_n_id: "file-1",
+          name: "[SubsPlease] Sousou no Frieren - 06 [DUBTITLES].ass",
+          release_name: "[SubsPlease] Sousou no Frieren - 06",
+          url: "https://dl.subdl.com/subtitle/sub-1/file-1",
+          language: "english",
+          format: "ass",
+          season: 1,
+          episode: 6
+        }]
+      }]
+    }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const provider = new SubDLProvider();
+    const results = await provider.search({
+      type: "series", videoId: "tt123", filename: "[SubsPlease] Sousou no Frieren - S01E06.mkv",
+      language: "eng", season: 1, episode: 6
+    }, { subdlApiKey: "test-key" });
+
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      provider: "subdl", providerId: "file-1", language: "eng", format: "ass",
+      filenameMatch: 0.96, episodeMatch: true, completeness: "full-dubtitle",
+      origin: "fan-made", releaseGroup: "SubsPlease",
+      downloadUrl: "https://dl.subdl.com/subtitle/sub-1/file-1"
+    });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toContain("/api/v2/files/search?");
+    expect(String(url)).toContain("episode_scope=exact");
+    expect(init.headers.Authorization).toBe("Bearer test-key");
+  });
+
+  it("uses the documented title/IMDb search when no filename is available", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await new SubDLProvider().search({ type: "movie", videoId: "tt0133093", title: "The Matrix", language: "eng" }, { subdlApiKey: "key" });
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/api/v2/subtitles/search?");
+    expect(String(fetchMock.mock.calls[0][0])).toContain("imdb_id=tt0133093");
+  });
+
+  it("rejects untrusted download hosts and avoids requests without a per-installation key", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      subtitles: [{ file_name: "Bad.srt", url: "https://evil.example/steal.srt", lang: "english" }]
+    }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const provider = new SubDLProvider();
+    const empty = await provider.search({ type: "movie", videoId: "tt1", language: "eng", filename: "Movie.mkv" }, {});
+    expect(empty).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    const results = await provider.search({ type: "movie", videoId: "tt1", language: "eng", filename: "Movie.mkv" }, { subdlApiKey: "key" });
+    expect(results).toEqual([]);
+  });
+});

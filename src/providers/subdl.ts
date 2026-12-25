@@ -1,30 +1,123 @@
-import type { SubtitleCandidate, SubtitleRequest } from "../domain/subtitle.js";
+import type { SubtitleCandidate, SubtitleFormat, SubtitleRequest } from "../domain/subtitle.js";
 import type { SubtitleProvider } from "./types.js";
 import type { ProviderCredentials } from "./credentials.js";
 
-function extension(name?: string): "ass" | "srt" | "vtt" | undefined {
-  const ext = name?.split(".").pop()?.toLowerCase();
-  return ext === "ass" || ext === "srt" || ext === "vtt" ? ext : undefined;
-}
+const API = "https://api.subdl.com/api/v2";
+const TIMEOUT_MS = 6_500;
+const MAX_RESULTS = 30;
+const ALLOWED_DOWNLOAD_HOSTS = new Set(["dl.subdl.com", "subdl.com", "www.subdl.com"]);
 
-function languageCode(value: string): string {
-  const normalized = value.toLowerCase();
-  if (normalized === "eng" || normalized === "english") return "en";
-  return normalized;
-}
+type FileEntry = {
+  file_n_id?: string;
+  n_id?: string;
+  name?: string;
+  file_name?: string;
+  release_name?: string;
+  url?: string;
+  language?: string;
+  lang?: string;
+  format?: string;
+  match_score?: number;
+  season?: number;
+  episode?: number;
+  hi?: boolean;
+  origin?: string;
+  uploader?: string;
+  author?: string;
+  unpack_files?: FileEntry[];
+};
+type SearchPayload = {
+  status?: boolean;
+  error?: string;
+  match?: { season?: number; episode?: number; full_season?: boolean; confidence?: string; degraded?: boolean };
+  subtitles?: FileEntry[];
+  files?: Array<{ subtitles?: FileEntry[] }>;
+};
 
 function normalizeLanguage(value: string | undefined, fallback: string): string {
-  const normalized = (value ?? fallback).toLowerCase();
-  return normalized === "en" || normalized === "english" ? "eng" : normalized;
+  const language = (value ?? fallback).trim().toLowerCase();
+  if (["en", "eng", "english"].includes(language)) return "eng";
+  if (["ro", "ron", "rum", "romanian"].includes(language)) return "ron";
+  if (["ja", "jpn", "japanese"].includes(language)) return "jpn";
+  return language;
 }
-
-interface SubDlFile {
-  file_name?: string;
-  url?: string;
-  lang?: string;
-  release_name?: string;
-  match_score?: number;
-  unpack_files?: Array<{ file_name?: string; url?: string; lang?: string }>;
+function languageParam(value: string): string {
+  const normalized = normalizeLanguage(value, value);
+  return normalized === "eng" ? "en" : normalized === "ron" ? "ro" : normalized === "jpn" ? "ja" : normalized;
+}
+function formatOf(...names: Array<string | undefined>): SubtitleFormat | undefined {
+  for (const name of names) {
+    const ext = name?.split(/[?#]/)[0].split(".").pop()?.toLowerCase();
+    if (ext === "ass" || ext === "ssa") return "ass";
+    if (ext === "srt") return "srt";
+    if (ext === "vtt") return "vtt";
+  }
+  return undefined;
+}
+function safeDownloadUrl(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value, "https://dl.subdl.com");
+    if (url.protocol !== "https:" || !ALLOWED_DOWNLOAD_HOSTS.has(url.hostname.toLowerCase())) return undefined;
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
+function fansubEvidence(name: string): { group?: string; origin?: "fan-made"; evidence?: string } {
+  const known = name.match(/\[\s*(SubsPlease|Erai[- ]?raws|EMBER|Judas|Commie|HorribleSubs|Anime Time|GJM|DameDesuYo|Vivid|CoalGirls|FFF|UTW|Kaleido[- ]? subs|LostYears)\s*\]/i);
+  if (!known) return {};
+  return { group: known[1], origin: "fan-made", evidence: `Recognized fansub release group: ${known[1]}` };
+}
+function completenessOf(name: string, entry: FileEntry): NonNullable<SubtitleCandidate["completeness"]> {
+  const value = `${name} ${entry.name ?? ""} ${entry.release_name ?? ""}`.toLowerCase();
+  if (/dubtitles?|full[ ._-]?(dialogue|subs|subtitles)|dialogue[ ._-]*\+[ ._-]*(signs|songs)/i.test(value)) return "full-dubtitle";
+  if (/signs?[ ._-]*(and|&|\+)[ ._-]*songs?|s\s*&\s*s|songs?[ ._-]*only/i.test(value)) return "signs-songs";
+  if (/\b(sdh|hi|hearing[ ._-]*impaired)\b/i.test(value) || entry.hi === true) return "sdh";
+  if (/\bforced\b/i.test(value)) return "forced";
+  if (/\bdialogue\b/i.test(value)) return "dialogue";
+  return "unknown";
+}
+function score(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : undefined;
+}
+function candidateFrom(entry: FileEntry, index: number, input: SubtitleRequest, match?: SearchPayload["match"]): SubtitleCandidate[] {
+  const unpacked = entry.unpack_files?.length ? entry.unpack_files : [entry];
+  return unpacked.slice(0, MAX_RESULTS).flatMap((file, fileIndex) => {
+    const filename = file.file_name ?? file.name ?? entry.file_name ?? entry.name ?? entry.release_name;
+    const url = safeDownloadUrl(file.url ?? entry.url);
+    const format = formatOf(filename, file.format, entry.format, file.url, entry.file_name, entry.name);
+    if (!url || !format) return [];
+    const releaseName = file.release_name ?? entry.release_name ?? filename;
+    const fan = fansubEvidence(releaseName ?? "");
+    const explicitOrigin = (file.origin ?? entry.origin ?? "").toLowerCase();
+    const origin = explicitOrigin.includes("official") ? "official" : explicitOrigin.includes("fan") || explicitOrigin.includes("fansub") ? "fan-made" : fan.origin;
+    const originEvidence = origin === "official" ? "Provider metadata marks this subtitle as official"
+      : origin === "fan-made" && explicitOrigin ? "Provider metadata marks this subtitle as fan-made" : fan.evidence;
+    const candidateEpisode = file.episode ?? entry.episode ?? match?.episode;
+    const candidateSeason = file.season ?? entry.season ?? match?.season;
+    const episodeMatch = typeof input.episode === "number" && typeof candidateEpisode === "number"
+      ? input.episode === candidateEpisode
+      : undefined;
+    const seasonMatch = typeof input.season === "number" && typeof candidateSeason === "number"
+      ? input.season === candidateSeason
+      : undefined;
+    return [{
+      provider: "subdl",
+      providerId: file.file_n_id ?? file.n_id ?? entry.n_id ?? `${index}:${fileIndex}`,
+      language: normalizeLanguage(file.language ?? file.lang ?? entry.language ?? entry.lang, input.language),
+      format,
+      origin,
+      originEvidence,
+      releaseName,
+      releaseGroup: fan.group,
+      filenameMatch: score(file.match_score ?? entry.match_score),
+      episodeMatch: episodeMatch === false || seasonMatch === false ? false : episodeMatch === true ? true : undefined,
+      completeness: completenessOf(filename ?? "", { ...entry, ...file }),
+      providerReliability: match?.degraded ? 0.68 : match?.confidence === "high" ? 0.9 : 0.84,
+      downloadUrl: url,
+    }];
+  });
 }
 
 export class SubDLProvider implements SubtitleProvider {
@@ -33,45 +126,41 @@ export class SubDLProvider implements SubtitleProvider {
 
   async search(input: SubtitleRequest, credentials: ProviderCredentials): Promise<SubtitleCandidate[]> {
     const apiKey = credentials.subdlApiKey;
-    if (!apiKey || !input.filename) return [];
+    if (!apiKey) return [];
+    const headers = { Authorization: `Bearer ${apiKey}`, Accept: "application/json" };
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    let endpoint: URL;
+    let init: RequestInit = { headers, signal: timeout };
 
-    const params = new URLSearchParams({
-      filename: input.filename,
-      languages: languageCode(input.language),
-      episode_scope: "exact",
-    });
-    if (input.type === "movie") params.set("type", "movie");
-    else params.set("type", "tv");
-
-    const response = await fetch(`https://api.subdl.com/api/v2/files/search?${params}`, {
-      headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
-      signal: AbortSignal.timeout(6500),
-    });
-    if (!response.ok) {
-      if (response.status === 401 || response.status === 403) return [];
-      throw new Error(`SubDL search failed: HTTP ${response.status}`);
+    if (input.filename?.trim()) {
+      endpoint = new URL(`${API}/files/search`);
+      endpoint.searchParams.set("filename", input.filename.slice(0, 500));
+      endpoint.searchParams.set("languages", languageParam(input.language));
+      endpoint.searchParams.set("episode_scope", "exact");
+      endpoint.searchParams.set("type", input.type === "movie" ? "movie" : "tv");
+      endpoint.searchParams.set("subs_per_page", String(MAX_RESULTS));
+    } else {
+      endpoint = new URL(`${API}/subtitles/search`);
+      endpoint.searchParams.set("languages", languageParam(input.language));
+      endpoint.searchParams.set("unpack", "1");
+      endpoint.searchParams.set("type", input.type === "movie" ? "movie" : "tv");
+      if (input.season !== undefined) endpoint.searchParams.set("season", String(input.season));
+      if (input.episode !== undefined) endpoint.searchParams.set("episode", String(input.episode));
+      if (/^tt\d+$/i.test(input.videoId)) endpoint.searchParams.set("imdb_id", input.videoId);
+      else if (input.title && input.title.trim().length >= 2) endpoint.searchParams.set("film_name", input.title.slice(0, 160));
+      else return [];
     }
 
-    const payload = await response.json() as { subtitles?: SubDlFile[] };
-    return (payload.subtitles ?? []).flatMap((entry, index): SubtitleCandidate[] => {
-      const files = entry.unpack_files?.length ? entry.unpack_files : [entry];
-      return files.flatMap((file, fileIndex): SubtitleCandidate[] => {
-        const name = file.file_name ?? entry.file_name ?? entry.release_name;
-        const format = extension(name);
-        if (!format || !file.url) return [];
-        const score = typeof entry.match_score === "number" ? entry.match_score : undefined;
-        return [{
-          provider: this.id,
-          providerId: `${index}:${fileIndex}`,
-          language: normalizeLanguage(file.lang ?? entry.lang, input.language),
-          format,
-          releaseName: entry.release_name ?? name,
-          filenameMatch: score === undefined ? undefined : Math.max(0, Math.min(1, score)),
-          completeness: "unknown",
-          providerReliability: 0.82,
-          downloadUrl: file.url,
-        }];
-      });
-    });
+    const response = await fetch(endpoint, init);
+    if (response.status === 401 || response.status === 403 || response.status === 404) return [];
+    if (response.status === 429) throw new Error("SubDL rate limit reached");
+    if (!response.ok) throw new Error(`SubDL v2 search failed: HTTP ${response.status}`);
+    const payload = await response.json() as SearchPayload;
+    if (payload.status === false) throw new Error(payload.error ?? "SubDL rejected the search");
+    const entries = [
+      ...(payload.subtitles ?? []),
+      ...(payload.files ?? []).flatMap(file => file.subtitles ?? []),
+    ];
+    return entries.flatMap((entry, index) => candidateFrom(entry, index, input, payload.match)).slice(0, MAX_RESULTS);
   }
 }
