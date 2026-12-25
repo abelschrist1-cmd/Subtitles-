@@ -121,7 +121,9 @@ export async function registerAddonRoutes(app: FastifyInstance, registry: Provid
 
     // Nuvio encodes videoHash, videoSize and filename in an extra PATH segment,
     // not in the query string. Support both that contract and normal query params.
-    const rawPath = request.raw.url?.split("?")[0] ?? "";\n    const rawExtra = rawPath.match(/^\\/subtitles\\/[^/]+\\/[^/]+\\/(.+)\\.json$/)?.[1];\n    const pathExtras = parseExtraSegment(rawExtra);
+    const rawPath = request.raw.url?.split("?")[0] ?? "";
+    const rawExtra = rawPath.match(/^\/subtitles\/[^/]+\/[^/]+\/(.+)\.json$/)?.[1];
+    const pathExtras = parseExtraSegment(rawExtra);
     const query = { ...pathExtras, ...(request.query as Record<string, string | undefined>) };
     const episodeIdentity = parseNuvioEpisodeId(type, request.params.videoId);
     let videoSize: number | undefined, season: number | undefined, episode: number | undefined, absoluteEpisode: number | undefined;
