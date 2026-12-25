@@ -69,7 +69,7 @@ describe("SubDLProvider v2", () => {
 
     const results = await new SubDLProvider().search({
       type: "movie", videoId: "tt3717532", title: "The Last: Naruto the Movie",
-      animeAliases: ["The Last", "The Last Naruto Movie", "ザ・ラスト -ナルト・ザ・ムービー-"],
+      animeAliases: ["ザ・ラスト -ナルト・ザ・ムービー-"],
       animeId: 2144, language: "eng", isAnime: true
     }, { subdlApiKey: "test-key" });
 
