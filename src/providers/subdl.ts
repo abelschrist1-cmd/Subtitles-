@@ -186,7 +186,7 @@ export class SubDLProvider implements SubtitleProvider {
       if (input.season !== undefined) search.searchParams.set("season", String(input.season));
       if (input.episode !== undefined) search.searchParams.set("episode", String(input.episode));
       if (title && title.trim().length >= 2) search.searchParams.set("film_name", title.slice(0, 160));
-      else if (/^tt\\d+$/i.test(input.videoId)) search.searchParams.set("imdb_id", input.videoId);
+      else if (/^tt\d+$/i.test(input.videoId)) search.searchParams.set("imdb_id", input.videoId);
       else return undefined;
       return search;
     };
