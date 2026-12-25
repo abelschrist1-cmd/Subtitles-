@@ -1,5 +1,7 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
+import fastifyStatic from "@fastify/static";
+import path from "node:path";
 import { registerAddonRoutes } from "./routes/addon.js";
 import { ProviderRegistry } from "./providers/registry.js";
 import { AnimeResolver } from "./anime/resolver.js";
@@ -11,6 +13,7 @@ const registry = new ProviderRegistry();
 const animeResolver = new AnimeResolver([new AniListAdapter()]);
 
 await app.register(cors, { origin: true });
+await app.register(fastifyStatic, { root: path.join(process.cwd(), "public"), prefix: "/" });
 app.get("/healthz", async () => ({ status: "ok", service: "smart-subtitle-plus", version: "0.2.0" }));
 
 // Diagnostics are intentionally development-only; resolving arbitrary titles
