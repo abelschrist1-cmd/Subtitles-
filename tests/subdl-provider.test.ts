@@ -53,10 +53,39 @@ describe("SubDLProvider v2", () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain("imdb_id=tt0133093");
   });
 
+
+  it("uses IMDb ID first, then searches canonical anime title and native aliases", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: true,
+        subtitles: [{ n_id: "native-hit", tags: ["full dubtitles"], unpack_files: [{
+          file_n_id: "native-file", name: "Gekijouban Naruto.ass",
+          url: "https://dl.subdl.com/subtitle/native.ass", language: "en", format: "ass"
+        }]}]
+      }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const results = await new SubDLProvider().search({
+      type: "movie", videoId: "tt3717532", title: "The Last: Naruto the Movie",
+      animeAliases: ["ザ・ラスト -ナルト・ザ・ムービー-"],
+      animeId: 2144, language: "eng", isAnime: true
+    }, { subdlApiKey: "test-key" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("imdb_id=tt3717532");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("film_name=The+Last%3A+Naruto+the+Movie");
+    expect(String(fetchMock.mock.calls[2][0])).toContain("film_name=%E3%82%B6");
+    expect(results.map(result => result.providerId)).toContain("native-file");
+  });
+
   it("rejects untrusted download hosts and avoids requests without a per-installation key", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      subtitles: [{ file_name: "Bad.srt", url: "https://evil.example/steal.srt", lang: "english" }]
-    }), { status: 200 }));
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        subtitles: [{ file_name: "Bad.srt", url: "https://evil.example/steal.srt", lang: "english" }]
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const provider = new SubDLProvider();
     const empty = await provider.search({ type: "movie", videoId: "tt1", language: "eng", filename: "Movie.mkv" }, {});
@@ -65,4 +94,69 @@ describe("SubDLProvider v2", () => {
     const results = await provider.search({ type: "movie", videoId: "tt1", language: "eng", filename: "Movie.mkv" }, { subdlApiKey: "key" });
     expect(results).toEqual([]);
   });
+  it("falls back to title/IMDb search when exact filename search has no usable files", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ status: true, subtitles: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: true,
+        subtitles: [{
+          n_id: "fallback-sub",
+          unpack_files: [{
+            file_n_id: "fallback-file",
+            name: "Anime Episode 06.ass",
+            url: "https://dl.subdl.com/subtitle/fallback.ass",
+            language: "en",
+            format: "ass",
+            season: 1,
+            episode: 6
+          }]
+        }]
+      }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const results = await new SubDLProvider().search({
+      type: "series", videoId: "tt1234567", title: "Anime Title",
+      filename: "[Group] Anime Title S01E06.mkv", language: "eng", season: 1, episode: 6
+    }, { subdlApiKey: "test-key" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/files/search?");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("/subtitles/search?");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("imdb_id=tt1234567");
+    expect(results).toHaveLength(1);
+    expect(results[0].providerId).toBe("fallback-file");
+  });
+
+  it("broadens an anime search when the exact release only returns dialogue", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: true,
+        match: { confidence: "high", season: 1, episode: 6 },
+        subtitles: [{ n_id: "dialogue-pack", unpack_files: [{
+          file_n_id: "dialogue-file", name: "Anime.S01E06.Dialogue.srt",
+          url: "https://dl.subdl.com/subtitle/dialogue.srt", language: "en",
+          format: "srt", season: 1, episode: 6
+        }]}]
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: true,
+        subtitles: [{ n_id: "dubtitle-pack", tags: ["full dubtitles"], unpack_files: [{
+          file_n_id: "dubtitle-file", name: "Anime.S01E06.ass",
+          url: "https://dl.subdl.com/subtitle/dubtitle.ass", language: "en",
+          format: "ass", season: 1, episode: 6
+        }]}]
+      }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const results = await new SubDLProvider().search({
+      type: "series", videoId: "tt1234567", title: "Anime",
+      filename: "Anime.S01E06.1080p.WEB.mkv", language: "eng",
+      season: 1, episode: 6, isAnime: true
+    }, { subdlApiKey: "test-key" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(results.map(result => result.completeness)).toContain("full-dubtitle");
+    expect(results.map(result => result.completeness)).toContain("dialogue");
+  });
+
 });
